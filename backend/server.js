@@ -102,6 +102,15 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (pathname === '/api/slots') {
+    const slots = db.getSlots();
+    const totalCapacity = slots.reduce((s, r) => s + (r.max_capacity || 0), 0);
+    const totalStock = slots.reduce((s, r) => s + (r.stock || 0), 0);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ success: true, count: slots.length, totalCapacity, totalStock, slots }));
+    return;
+  }
+
   if (pathname === '/api/transactions') {
     const status = url.searchParams.get('status') || 'ALL';
     const moduleName = url.searchParams.get('module') || 'ALL';
@@ -274,9 +283,23 @@ posBridge.init({ db, broadcast });
  * Shared Safe Hardware Dispense Flow (Two-Phase Verification + WordPress Inventory Update)
  */
 async function executeDispenseFlow({ trxCode, medicineId, slotId, simulateFailure, ws = null }) {
-  const prod = db.getProductById(medicineId) || db.getProductBySlot(slotId);
+  let prod = db.getProductById(medicineId);
+  let targetSlotId = slotId ? Number(slotId) : null;
 
-  if (!prod || prod.stock <= 0) {
+  if (targetSlotId) {
+    const slotProd = db.getProductBySlot(targetSlotId);
+    if (!prod) prod = slotProd;
+    if (!slotProd || !slotProd.slot_is_active || slotProd.stock <= 0) {
+      targetSlotId = null;
+    }
+  }
+
+  if (!targetSlotId && prod) {
+    const avail = db.findAvailableSlotForProduct(prod.id);
+    if (avail) targetSlotId = avail.slot_id;
+  }
+
+  if (!prod || prod.stock <= 0 || !targetSlotId) {
     if (trxCode) {
       db.updateTransactionStatus(trxCode, 'FAILED', { errorCode: 'E005', module: 'DSP' });
     }
@@ -285,7 +308,7 @@ async function executeDispenseFlow({ trxCode, medicineId, slotId, simulateFailur
       data: {
         trxCode,
         medicineId,
-        slotId,
+        slotId: targetSlotId || slotId,
         reason: 'OUT_OF_STOCK',
         errorCode: 'E005',
         message_fa: 'متاسفانه موجودی این دارو به اتمام رسیده است.'
@@ -295,6 +318,8 @@ async function executeDispenseFlow({ trxCode, medicineId, slotId, simulateFailur
     broadcast(failMsg);
     return;
   }
+
+  slotId = targetSlotId;
 
   // Phase 1: Motor Rotation
   broadcast({
@@ -638,6 +663,7 @@ wss.on('connection', (ws) => {
 
       case 'PAY_REQUEST': {
         const amount = msg.amount || (msg.data && msg.data.amount) || 0;
+        ws._pendingItems = msg.items || (msg.data && msg.data.items) || [];
         console.log(`[WS Mock] PAY_REQUEST received for amount: ${amount}. Waiting for card swipe or manual simulation.`);
         clearMockPaymentTimers(ws);
         // Manual simulation mode: do NOT automatically approve after 2.5s.
@@ -647,8 +673,25 @@ wss.on('connection', (ws) => {
 
       case 'SIMULATE_POS_APPROVED': {
         const amount = msg.amount || (msg.data && msg.data.amount) || 0;
+        const items = msg.items || (msg.data && msg.data.items) || ws._pendingItems || [];
         console.log(`[WS Mock] SIMULATE_POS_APPROVED triggered manually for amount: ${amount}`);
         clearMockPaymentTimers(ws);
+
+        // Resolve physical slot & update DB stock for the purchased item
+        let dispensedSlotId = 'R01';
+        let updatedProductId = null;
+        let remainingSlotStock = null;
+        if (Array.isArray(items) && items.length > 0) {
+          const item = items[0];
+          const prodIdNum = Number(item.productId || item.id);
+          const availSlot = (prodIdNum ? db.findAvailableSlotForProduct(prodIdNum) : null) ||
+                            (item.slotId ? db.getSlotById(Number(item.slotId)) : null);
+          if (availSlot && availSlot.stock > 0) {
+            dispensedSlotId = availSlot.slot_code || availSlot.slot_id;
+            updatedProductId = availSlot.product_id;
+            remainingSlotStock = db.decrementStock(availSlot.slot_id);
+          }
+        }
 
         sendWsJson(ws, {
           type: 'POS_ACK',
@@ -656,11 +699,23 @@ wss.on('connection', (ws) => {
           data: { status: 'success', amount }
         });
 
+        if (updatedProductId !== null) {
+          broadcast({
+            type: 'STOCK_UPDATED',
+            data: {
+              slotId: dispensedSlotId,
+              productId: updatedProductId,
+              newStock: remainingSlotStock,
+              products: db.getProducts('all')
+            }
+          });
+        }
+
         ws._dropTimer = setTimeout(() => {
           ws._dropTimer = null;
           sendWsJson(ws, {
             type: 'DROP_SUCCESS',
-            data: { slotId: 'A1' }
+            data: { slotId: dispensedSlotId }
           });
         }, 1200);
 

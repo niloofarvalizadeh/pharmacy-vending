@@ -4,7 +4,7 @@
  * Strict 60 FPS compositor layer execution, ES Modules, zero external dependencies.
  */
 
-import { store, subscribe, t, setLanguage, addToCart } from './store.js';
+import { store, subscribe, t, setLanguage, addToCart, syncProductsFromApi } from './store.js';
 import { router } from './router.js';
 import { socketClient, SOCKET_EVENTS } from './socketClient.js';
 import { formatPrice, formatPriceWithUnit, formatNumber } from './format.js';
@@ -23,67 +23,21 @@ let paymentSecondsRemaining = COUNTDOWN_TOTAL_SECONDS;
 let paymentTimeoutRedirectTimer = null;
 
 /**
- * 1. Initialize Header Controls (Language Dropdown & Info Modal)
+ * 1. Initialize Header Controls (Segmented Language Switcher)
  */
 function initHeaderControls() {
-  const btnLangToggle = document.getElementById('btnLangToggle');
-  const langDropdown = document.getElementById('langDropdown');
-  const btnInfoToggle = document.getElementById('btnInfoToggle');
-  const infoModalBackdrop = document.getElementById('infoModalBackdrop');
-  const btnInfoModalClose = document.getElementById('btnInfoModalClose');
+  const langSwitcher = document.getElementById('langSwitcher');
 
-  // Toggle Language Dropdown
-  if (btnLangToggle && langDropdown) {
-    btnLangToggle.addEventListener('click', (e) => {
-      e.stopPropagation();
-      store.langDropdownOpen = !store.langDropdownOpen;
-    });
-
-    // Close dropdown when tapping anywhere else
-    window.addEventListener('click', () => {
-      if (store.langDropdownOpen) {
-        store.langDropdownOpen = false;
-      }
-    });
-
-    langDropdown.addEventListener('click', (e) => {
-      e.stopPropagation();
+  // 1-Tap Segmented Language Switcher
+  if (langSwitcher) {
+    langSwitcher.addEventListener('click', (e) => {
       const optionBtn = e.target.closest('.lang-option-btn');
       if (optionBtn) {
         const selectedLang = optionBtn.dataset.lang;
         if (selectedLang) {
           store.setLanguage(selectedLang);
-          store.langDropdownOpen = false;
         }
       }
-    });
-
-    // Reactively toggle dropdown visibility without view re-render
-    subscribe('langDropdownOpen', (isOpen) => {
-      langDropdown.classList.toggle('is-open', !!isOpen);
-      btnLangToggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-    });
-  }
-
-  // Pharmacy Info Modal
-  if (btnInfoToggle && infoModalBackdrop && btnInfoModalClose) {
-    btnInfoToggle.addEventListener('click', () => {
-      store.infoModalOpen = true;
-    });
-
-    btnInfoModalClose.addEventListener('click', () => {
-      store.infoModalOpen = false;
-    });
-
-    infoModalBackdrop.addEventListener('click', (e) => {
-      if (e.target === infoModalBackdrop) {
-        store.infoModalOpen = false;
-      }
-    });
-
-    // Reactively toggle modal visibility
-    subscribe('infoModalOpen', (isOpen) => {
-      infoModalBackdrop.classList.toggle('is-open', !!isOpen);
     });
   }
 }
@@ -153,6 +107,63 @@ function initVideoBanner() {
 }
 
 /**
+ * Helper: Resolve localized product title from API fields or i18n key
+ */
+function getProductDisplayName(item, lang = store.lang) {
+  if (!item) return '';
+  if (lang === 'en' && item.name_en) return item.name_en;
+  if (lang === 'ar' && item.name_ar) return item.name_ar;
+  if (lang === 'fa' && item.name_fa) return item.name_fa;
+  if (item.nameKey) return t(item.nameKey, lang);
+  return item.name_fa || item.name_en || '';
+}
+
+function renderProductVisualHtml(item, imgClass, label) {
+  if (item.img2) {
+    return `
+      <img class="${imgClass} is-pack-img" src="${item.img}" alt="${label}" loading="eager">
+      <span class="pack-plus-badge" aria-hidden="true">+</span>
+      <img class="${imgClass} is-pack-img" src="${item.img2}" alt="${label}" loading="eager">
+    `;
+  }
+  return `<img class="${imgClass}" src="${item.img}" alt="${label}" loading="eager">`;
+}
+
+function renderBestSellers() {
+  const container = document.getElementById('bestSellersRow');
+  if (!container) return;
+
+  const products = store.bestSellers || [];
+  container.innerHTML = products.map((item) => {
+    const label = getProductDisplayName(item, store.lang);
+    const outOfStock = item.stock !== undefined && Number(item.stock) <= 0;
+    return `
+      <div class="product-card" data-product-id="${item.id}">
+        <div class="product-card-visual ${item.img2 ? 'is-pack' : ''}">
+          ${renderProductVisualHtml(item, 'product-card-img', label)}
+        </div>
+        <div class="product-card-title"
+          data-name-key="${item.nameKey || ''}"
+          data-name-fa="${item.name_fa || ''}"
+          data-name-en="${item.name_en || ''}"
+          data-name-ar="${item.name_ar || ''}">${label}</div>
+        <div class="product-card-price" data-price="${item.price}">${formatPriceWithUnit(item.price, store.lang)}</div>
+        <button type="button" class="btn-pill-buy" data-action="buy" data-product-id="${item.id}"
+          ${outOfStock ? 'disabled aria-disabled="true"' : ''}
+          aria-label="${outOfStock ? t('outOfStock') : t('buy')} ${label}">
+          <svg viewBox="0 0 24 24">
+            <circle cx="9" cy="21" r="1"></circle>
+            <circle cx="20" cy="21" r="1"></circle>
+            <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+          </svg>
+          <span class="buy-label-text" data-out-of-stock="${outOfStock ? '1' : '0'}">${outOfStock ? t('outOfStock') : t('buy')}</span>
+        </button>
+      </div>
+    `;
+  }).join('');
+}
+
+/**
  * 3. Initialize & Populate "پرفروش‌ترین محصولات" (Best-Sellers)
  */
 function initBestSellers() {
@@ -161,38 +172,23 @@ function initBestSellers() {
 
   if (btnViewAll) {
     btnViewAll.addEventListener('click', () => {
+      store.selectedCategory = 'all';
       router.go('catalog', { categoryId: 'all' });
     });
   }
 
   if (!container) return;
 
-  // Build the 3 cards from seeded Proxy store.bestSellers
-  const products = store.bestSellers || [];
-  container.innerHTML = products.map((item) => `
-    <div class="product-card" data-product-id="${item.id}">
-      <div class="product-card-visual">
-        <img class="product-card-img" src="${item.img}" alt="${t(item.nameKey)}" loading="eager">
-      </div>
-      <div class="product-card-title" data-name-key="${item.nameKey}">${t(item.nameKey)}</div>
-      <div class="product-card-price" data-price="${item.price}">${formatPriceWithUnit(item.price, store.lang)}</div>
-      <button type="button" class="btn-pill-buy" data-action="buy" data-product-id="${item.id}" aria-label="${t('buy')} ${t(item.nameKey)}">
-        <svg viewBox="0 0 24 24">
-          <circle cx="9" cy="21" r="1"></circle>
-          <circle cx="20" cy="21" r="1"></circle>
-          <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
-        </svg>
-        <span class="buy-label-text">${t('buy')}</span>
-      </button>
-    </div>
-  `).join('');
+  renderBestSellers();
+  subscribe('bestSellers', () => renderBestSellers());
 
   // Delegated Buy Tap Event
   container.addEventListener('click', (e) => {
     const buyBtn = e.target.closest('[data-action="buy"]');
-    if (buyBtn) {
+    if (buyBtn && !buyBtn.disabled) {
       const prodId = buyBtn.dataset.productId;
-      const product = products.find(p => p.id === prodId);
+      const products = store.bestSellers || [];
+      const product = products.find(p => String(p.id) === String(prodId));
       if (product) {
         store.addToCart(product);
         router.go('payment');
@@ -235,55 +231,86 @@ function initCategories() {
 }
 
 /**
- * 4.1 Initialize Catalog View (Category Products & Interactions)
+ * 4.1 Initialize Catalog View (Scrollable Category Products & Interactions)
  */
+function getCatalogItemsForCategory(catId) {
+  if (catId === 'all') {
+    if (store.allProducts && store.allProducts.length > 0) {
+      return store.allProducts;
+    }
+    const grouped = store.catalogProducts || {};
+    return [
+      ...(grouped.womens_health || []),
+      ...(grouped.sexual_health || []),
+      ...(grouped.compounded || [])
+    ];
+  }
+  return (store.catalogProducts && store.catalogProducts[catId]) || [];
+}
+
 function renderCatalogProducts(categoryId) {
   const grid = document.getElementById('catalogProductsGrid');
   const titleEl = document.getElementById('lblCatalogCategoryTitle');
   const breadcrumbEl = document.getElementById('lblCatalogBreadcrumb');
 
-  const catId = (categoryId === 'all') ? 'sexual_health' : (categoryId || 'sexual_health');
-  const cat = (store.categories || []).find(c => c.id === catId) || { id: 'sexual_health', nameKey: 'categorySexualHealth' };
+  const catId = categoryId || 'sexual_health';
+  let catNameKey = 'categorySexualHealth';
+  let breadcrumbKey = 'breadcrumbSexualHealth';
+  if (catId === 'womens_health') {
+    catNameKey = 'categoryWomensHealth';
+    breadcrumbKey = 'breadcrumbWomensHealth';
+  } else if (catId === 'compounded') {
+    catNameKey = 'categoryCompounded';
+    breadcrumbKey = 'breadcrumbCompounded';
+  } else if (catId === 'all') {
+    catNameKey = 'categoryAll';
+    breadcrumbKey = 'breadcrumbAll';
+  }
 
   if (titleEl) {
-    titleEl.textContent = t(cat.nameKey);
-    titleEl.dataset.catKey = cat.nameKey;
+    titleEl.textContent = t(catNameKey);
+    titleEl.dataset.catKey = catNameKey;
   }
 
   if (breadcrumbEl) {
-    let breadcrumbKey = 'breadcrumbSexualHealth';
-    if (catId === 'womens_health') breadcrumbKey = 'breadcrumbWomensHealth';
-    else if (catId === 'compounded') breadcrumbKey = 'breadcrumbCompounded';
     breadcrumbEl.textContent = t(breadcrumbKey);
     breadcrumbEl.dataset.breadcrumbKey = breadcrumbKey;
   }
 
   if (!grid) return;
 
-  const products = (store.catalogProducts && store.catalogProducts[catId])
-    ? store.catalogProducts[catId]
-    : ((store.catalogProducts && store.catalogProducts.sexual_health) || []);
+  const allItems = getCatalogItemsForCategory(catId);
+  grid.scrollTop = 0;
 
-  grid.innerHTML = products.map((item) => `
-    <div class="catalog-product-card" data-product-id="${item.id}">
-      <div class="catalog-product-visual">
-        <img class="catalog-product-img" src="${item.img}" alt="${t(item.nameKey)}" loading="eager">
+  grid.innerHTML = allItems.map((item) => {
+    const label = getProductDisplayName(item, store.lang);
+    const outOfStock = item.stock !== undefined && Number(item.stock) <= 0;
+    return `
+      <div class="catalog-product-card" data-product-id="${item.id}">
+        <div class="catalog-product-visual ${item.img2 ? 'is-pack' : ''}">
+          ${renderProductVisualHtml(item, 'catalog-product-img', label)}
+        </div>
+        <div class="catalog-product-title"
+          data-name-key="${item.nameKey || ''}"
+          data-name-fa="${item.name_fa || ''}"
+          data-name-en="${item.name_en || ''}"
+          data-name-ar="${item.name_ar || ''}">${label}</div>
+        <div class="catalog-product-price" data-price="${item.price}">
+          <span class="price-val">${formatPrice(item.price, store.lang)}</span>
+          <span class="price-unit">${t('currencyUnit')}</span>
+        </div>
+        <button type="button" class="btn-catalog-buy" data-action="buy" data-product-id="${item.id}"
+          ${outOfStock ? 'disabled aria-disabled="true"' : ''}
+          aria-label="${outOfStock ? t('outOfStock') : t('buy')} ${label}">
+          <span class="buy-label-text" data-out-of-stock="${outOfStock ? '1' : '0'}">${outOfStock ? t('outOfStock') : t('buy')}</span>
+        </button>
       </div>
-      <div class="catalog-product-title" data-name-key="${item.nameKey}">${t(item.nameKey)}</div>
-      <div class="catalog-product-price" data-price="${item.price}">
-        <span class="price-val">${formatPrice(item.price, store.lang)}</span>
-        <span class="price-unit">${t('currencyUnit')}</span>
-      </div>
-      <button type="button" class="btn-catalog-buy" data-action="buy" data-product-id="${item.id}" aria-label="${t('buy')} ${t(item.nameKey)}">
-        <span class="buy-label-text">${t('buy')}</span>
-      </button>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
 
 function initCatalog() {
   const btnCatalogBack = document.getElementById('btnCatalogBack');
-  const btnCatalogHome = document.getElementById('btnCatalogHome');
   const catalogGrid = document.getElementById('catalogProductsGrid');
 
   if (btnCatalogBack) {
@@ -292,20 +319,14 @@ function initCatalog() {
     });
   }
 
-  if (btnCatalogHome) {
-    btnCatalogHome.addEventListener('click', () => {
-      router.go('home');
-    });
-  }
-
   if (catalogGrid) {
     catalogGrid.addEventListener('click', (e) => {
       const buyBtn = e.target.closest('[data-action="buy"]');
-      if (buyBtn) {
+      if (buyBtn && !buyBtn.disabled) {
         const prodId = buyBtn.dataset.productId;
-        const currentCategory = (store.selectedCategory === 'all') ? 'sexual_health' : (store.selectedCategory || 'sexual_health');
-        const products = (store.catalogProducts && store.catalogProducts[currentCategory]) || [];
-        const product = products.find(p => p.id === prodId);
+        const currentCategory = store.selectedCategory || 'sexual_health';
+        const products = getCatalogItemsForCategory(currentCategory);
+        const product = products.find(p => String(p.id) === String(prodId));
         if (product) {
           store.addToCart(product);
           router.go('payment');
@@ -314,9 +335,13 @@ function initCatalog() {
     });
   }
 
-  // Reactive subscriber for category selection (< 1ms target)
+  // Reactive subscribers for category & catalog product updates (< 1ms target)
   subscribe('selectedCategory', (newCategory) => {
     renderCatalogProducts(newCategory);
+  });
+
+  subscribe('catalogProducts', () => {
+    renderCatalogProducts(store.selectedCategory || 'sexual_health');
   });
 
   // Initial render with current selectedCategory
@@ -483,7 +508,10 @@ function initPaymentView() {
     posIllustrationWrap.addEventListener('click', () => {
       if (store.currentView === 'payment') {
         console.log('[Kiosk Simulation] POS card swipe simulated by user tap.');
-        socketClient.send('SIMULATE_POS_APPROVED', { amount: store.cartTotal });
+        socketClient.send('SIMULATE_POS_APPROVED', {
+          amount: store.cartTotal,
+          items: (store.payment && store.payment.items) ? store.payment.items : []
+        });
         socketClient._dispatch(SOCKET_EVENTS.POS_ACK, { status: 'approved' });
       }
     });
@@ -677,26 +705,10 @@ function bindI18nSubscriber() {
     const titleEl = document.getElementById('lblPharmacyTitle');
     if (titleEl) titleEl.textContent = t('pharmacyTitle');
 
-    // Language Dropdown Active Marker
+    // Language Switcher Active Marker
     document.querySelectorAll('.lang-option-btn').forEach(btn => {
       btn.classList.toggle('is-active', btn.dataset.lang === newLang);
     });
-
-    // Pharmacy Info Modal
-    const modalTitleEl = document.getElementById('lblInfoModalTitle');
-    if (modalTitleEl) modalTitleEl.textContent = t('pharmacyTitle');
-
-    const modalDescEl = document.getElementById('lblInfoModalDesc');
-    if (modalDescEl) modalDescEl.textContent = t('pharmacyDesc');
-
-    const supportLabelEl = document.getElementById('lblSupportLabel');
-    if (supportLabelEl) supportLabelEl.textContent = t('pharmacySupportLabel');
-
-    const supportPhoneEl = document.getElementById('lblSupportPhone');
-    if (supportPhoneEl) supportPhoneEl.textContent = t('pharmacySupportPhone');
-
-    const modalCloseBtn = document.getElementById('btnInfoModalClose');
-    if (modalCloseBtn) modalCloseBtn.textContent = t('close');
 
     // Banner Text
     const bannerTitleEl = document.getElementById('lblBannerTitle');
@@ -728,8 +740,13 @@ function bindI18nSubscriber() {
     // Product Cards Titles & Prices
     document.querySelectorAll('.product-card').forEach(card => {
       const titleNode = card.querySelector('.product-card-title');
-      if (titleNode && titleNode.dataset.nameKey) {
-        titleNode.textContent = t(titleNode.dataset.nameKey);
+      if (titleNode) {
+        titleNode.textContent = getProductDisplayName({
+          nameKey: titleNode.dataset.nameKey,
+          name_fa: titleNode.dataset.nameFa,
+          name_en: titleNode.dataset.nameEn,
+          name_ar: titleNode.dataset.nameAr
+        }, newLang);
       }
       const priceNode = card.querySelector('.product-card-price');
       if (priceNode && priceNode.dataset.price) {
@@ -737,7 +754,7 @@ function bindI18nSubscriber() {
       }
       const buyLabel = card.querySelector('.buy-label-text');
       if (buyLabel) {
-        buyLabel.textContent = t('buy');
+        buyLabel.textContent = buyLabel.dataset.outOfStock === '1' ? t('outOfStock') : t('buy');
       }
     });
 
@@ -801,9 +818,6 @@ function bindI18nSubscriber() {
     const catalogBackLabel = document.getElementById('lblCatalogBack');
     if (catalogBackLabel) catalogBackLabel.textContent = t('back');
 
-    const catalogPageIndicator = document.getElementById('lblCatalogPageIndicator');
-    if (catalogPageIndicator) catalogPageIndicator.textContent = t('pageIndicator');
-
     const catTitle = document.getElementById('lblCatalogCategoryTitle');
     if (catTitle && catTitle.dataset.catKey) {
       catTitle.textContent = t(catTitle.dataset.catKey);
@@ -816,8 +830,13 @@ function bindI18nSubscriber() {
 
     document.querySelectorAll('.catalog-product-card').forEach(card => {
       const titleNode = card.querySelector('.catalog-product-title');
-      if (titleNode && titleNode.dataset.nameKey) {
-        titleNode.textContent = t(titleNode.dataset.nameKey);
+      if (titleNode) {
+        titleNode.textContent = getProductDisplayName({
+          nameKey: titleNode.dataset.nameKey,
+          name_fa: titleNode.dataset.nameFa,
+          name_en: titleNode.dataset.nameEn,
+          name_ar: titleNode.dataset.nameAr
+        }, newLang);
       }
       const priceNode = card.querySelector('.catalog-product-price');
       if (priceNode && priceNode.dataset.price) {
@@ -828,7 +847,7 @@ function bindI18nSubscriber() {
       }
       const buyLabel = card.querySelector('.buy-label-text');
       if (buyLabel) {
-        buyLabel.textContent = t('buy');
+        buyLabel.textContent = buyLabel.dataset.outOfStock === '1' ? t('outOfStock') : t('buy');
       }
     });
 
@@ -870,6 +889,46 @@ function initIdleTimeout() {
 }
 
 /**
+ * Fetch live product & stock data from backend REST API (/api/products)
+ */
+async function loadProductsFromBackend() {
+  try {
+    const res = await fetch('/api/products', { cache: 'no-store' });
+    if (!res.ok) return;
+    const payload = await res.json();
+    if (payload && Array.isArray(payload.products) && payload.products.length > 0) {
+      syncProductsFromApi(payload.products);
+      console.log(`[Kiosk Boot] Synced ${payload.products.length} products from backend database.`);
+    }
+  } catch (err) {
+    console.warn('[Kiosk Boot] Backend API unavailable, using fallback products:', err.message);
+  }
+}
+
+function bindBackendProductSync() {
+  socketClient.on('INIT_STATE', (data) => {
+    if (data && Array.isArray(data.products) && data.products.length > 0) {
+      syncProductsFromApi(data.products);
+    }
+  });
+  socketClient.on('PRODUCTS_UPDATED', (data) => {
+    if (data && Array.isArray(data.products) && data.products.length > 0) {
+      syncProductsFromApi(data.products);
+    }
+  });
+  socketClient.on('STOCK_UPDATED', (data) => {
+    if (data && Array.isArray(data.products) && data.products.length > 0) {
+      syncProductsFromApi(data.products);
+    }
+  });
+  socketClient.on('STOCK_RESTOCKED', (data) => {
+    if (data && Array.isArray(data.products) && data.products.length > 0) {
+      syncProductsFromApi(data.products);
+    }
+  });
+}
+
+/**
  * Main Application Boot
  */
 function boot() {
@@ -887,9 +946,11 @@ function boot() {
   initSuccessView();
   bindI18nSubscriber();
   initIdleTimeout();
+  bindBackendProductSync();
 
   router.init();
   socketClient.connect();
+  loadProductsFromBackend();
 
   // Phase 2 placeholders
   initAnatomy();

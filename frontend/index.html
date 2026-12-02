@@ -37,64 +37,24 @@
         </div>
       </div>
 
-      <!-- Left Side (RTL): Ghost Circular Controls -->
+      <!-- Left Side (RTL): Modern Segmented Language Pill & Info Control -->
       <div class="header-actions-group">
-        <!-- Language Switcher Trigger (Chevron-down icon) -->
-        <button type="button" class="btn-ghost-circle" id="btnLangToggle" aria-label="انتخاب زبان" aria-haspopup="true"
-          aria-expanded="false">
-          <svg viewBox="0 0 24 24" fill="none">
-            <polyline points="6 9 12 15 18 9"></polyline>
-          </svg>
-        </button>
-
-        <!-- Pharmacy Information Trigger (Info icon) -->
-        <button type="button" class="btn-ghost-circle" id="btnInfoToggle" aria-label="اطلاعات داروخانه"
-          aria-haspopup="dialog">
-          <svg viewBox="0 0 24 24" fill="none">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="16" x2="12" y2="12"></line>
-            <line x1="12" y1="8" x2="12.01" y2="8"></line>
-          </svg>
-        </button>
+        <!-- Segmented Pill Language Switcher (1-Tap Kiosk Control) -->
+        <nav class="lang-segmented-pill" id="langSwitcher" role="group" aria-label="انتخاب زبان">
+          <span class="lang-globe-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="2" y1="12" x2="22" y2="12"></line>
+              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+            </svg>
+          </span>
+          <button type="button" class="lang-option-btn is-active" data-lang="fa">فارسی</button>
+          <button type="button" class="lang-option-btn" data-lang="en">EN</button>
+          <button type="button" class="lang-option-btn" data-lang="ar">العربية</button>
+        </nav>
       </div>
-
-      <!-- Language Dropdown Menu (Opens on chevron-down tap) -->
-      <nav class="lang-dropdown-menu" id="langDropdown" aria-label="منوی انتخاب زبان">
-        <button type="button" class="lang-option-btn is-active" data-lang="fa">
-          <span>فارسی</span>
-          <span class="lang-badge">فا</span>
-        </button>
-        <button type="button" class="lang-option-btn" data-lang="en">
-          <span>English</span>
-          <span class="lang-badge">EN</span>
-        </button>
-        <button type="button" class="lang-option-btn" data-lang="ar">
-          <span>العربية</span>
-          <span class="lang-badge">عر</span>
-        </button>
-      </nav>
     </header>
-
-    <!-- Info Modal Dialog (Fake Glass Card, Zero GPU Cost) -->
-    <div class="info-modal-backdrop" id="infoModalBackdrop" role="dialog" aria-modal="true"
-      aria-labelledby="lblInfoModalTitle">
-      <div class="info-modal-card">
-        <div class="info-modal-logo">
-          <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-            <path d="M12 2v20M2 12h20" />
-          </svg>
-        </div>
-        <h2 class="info-modal-title" id="lblInfoModalTitle">داروخانه دکتر موحد</h2>
-        <p class="info-modal-desc" id="lblInfoModalDesc">
-          کیوسک وندینگ هوشمند داروخانه با کنترل دمای پایدار و تحویل مکانیزه محصولات سلامت
-        </p>
-        <div class="info-modal-support">
-          <span id="lblSupportLabel">پشتیبانی شبانه‌روزی:</span>
-          <span id="lblSupportPhone">۰۲۱-۸۸۲۲۳۳۴۴</span>
-        </div>
-        <button type="button" class="btn-modal-close" id="btnInfoModalClose">بستن</button>
-      </div>
-    </div>
 
     <!-- =========================================================================
          VIEWS VIEWPORT (Compositor-only instant screen switching)
@@ -215,35 +175,10 @@
             <div class="catalog-breadcrumb" id="lblCatalogBreadcrumb">صفحه اصلی / سلامت جنسی</div>
           </div>
 
-          <!-- 2. Products 2x2 Grid -->
+          <!-- 2. Products 2-Column Scrollable Grid -->
           <div class="catalog-products-grid" id="catalogProductsGrid">
-            <!-- Dynamically populated & localized via main.js from store.catalogProducts -->
+            <!-- Dynamically populated & localized via main.js from backend API / store -->
           </div>
-
-          <!-- 3. Pagination Dots (3 dots) -->
-          <div class="catalog-pagination-dots" id="catalogPaginationDots" aria-hidden="true">
-            <span class="catalog-dot is-active"></span>
-            <span class="catalog-dot"></span>
-            <span class="catalog-dot"></span>
-          </div>
-
-          <!-- 4. Catalog Bottom Navigation Bar -->
-          <footer class="catalog-footer-bar">
-            <div class="catalog-page-indicator">
-              <span id="lblCatalogPageIndicator">صفحه ۱ از ۲</span>
-              <svg class="page-indicator-icon" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M12 2L2 9.5V20C2 21.1 2.9 22 4 22H20C21.1 22 22 21.1 22 20V9.5L12 2Z" />
-              </svg>
-            </div>
-
-            <button type="button" class="btn-catalog-home" id="btnCatalogHome" aria-label="بازگشت به خانه">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
-                stroke-linejoin="round">
-                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-                <polyline points="9 22 9 12 15 12 15 22"></polyline>
-              </svg>
-            </button>
-          </footer>
 
         </div>
       </section>

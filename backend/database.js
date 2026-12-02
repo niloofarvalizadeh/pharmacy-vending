@@ -24,42 +24,58 @@ class PharmacyDatabase {
     this.memoryStore = null;
   }
 
+  //! راه اندازی دیتابیس با سه سطح fallback 
   init(forceReset = false) {
     if (forceReset && fs.existsSync(DB_FILE_PATH)) {
       try {
         fs.unlinkSync(DB_FILE_PATH);
-      } catch {}
+      } catch { }
     }
 
     if (DatabaseSync) {
       try {
         this.db = new DatabaseSync(DB_FILE_PATH);
         this._setupSchema();
-        const hasProducts = this.db.prepare('SELECT count(*) as count FROM products').get();
-        if (!hasProducts || hasProducts.count === 0) {
-          this._seedData();
-        }
+        this._seedIfEmpty();
         return;
       } catch (err) {
         console.warn('[Database] Disk DB error, falling back to in-memory:', err.message);
         try {
           this.db = new DatabaseSync(':memory:');
           this._setupSchema();
-          this._seedData();
+          this._seedIfEmpty();
           return;
-        } catch {}
+        } catch { }
       }
     }
 
     this._setupMemoryFallback();
   }
 
+  //! ساخت جداول
   _setupSchema() {
+    // Migrate legacy 1:1 schema or pre-pack-dual-image schema cleanly
+    const slotsTable = this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='slots'").get();
+    const prodCols = slotsTable ? this.db.prepare("PRAGMA table_info(products)").all() : [];
+    const hasImg2 = prodCols.some(c => c.name === 'image_url_2');
+    if (!slotsTable || !hasImg2) {
+      this.db.exec(`
+        DROP TABLE IF EXISTS slots;
+        DROP TABLE IF EXISTS products;
+        DROP TABLE IF EXISTS categories;
+        DROP TABLE IF EXISTS transactions;
+        DROP TABLE IF EXISTS inventory_audit_logs;
+        DROP TABLE IF EXISTS system_errors;
+        DROP TABLE IF EXISTS wp_sync_logs;
+      `);
+    }
+
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS categories (
         id TEXT PRIMARY KEY,
         name_fa TEXT NOT NULL,
         name_en TEXT NOT NULL,
+        name_ar TEXT NOT NULL DEFAULT '',
         icon TEXT NOT NULL,
         accent_color TEXT NOT NULL
       );
@@ -69,23 +85,33 @@ class PharmacyDatabase {
         product_code TEXT UNIQUE NOT NULL,
         name_fa TEXT NOT NULL,
         name_en TEXT NOT NULL,
+        name_ar TEXT NOT NULL DEFAULT '',
         category TEXT NOT NULL,
         sub_category_fa TEXT NOT NULL,
-        slot_code TEXT NOT NULL,
         indication_fa TEXT NOT NULL,
         ingredients_fa TEXT NOT NULL,
         price INTEGER NOT NULL,
-        slot_id INTEGER UNIQUE NOT NULL,
-        stock INTEGER NOT NULL,
-        max_capacity INTEGER NOT NULL DEFAULT 30,
         is_active INTEGER NOT NULL DEFAULT 1,
         is_sensitive INTEGER NOT NULL DEFAULT 0,
+        is_bestseller INTEGER NOT NULL DEFAULT 0,
         image_key TEXT NOT NULL,
+        image_url TEXT NOT NULL DEFAULT '',
+        image_url_2 TEXT NOT NULL DEFAULT '',
         cross_sell_id INTEGER,
         cross_sell_title_fa TEXT,
         cross_sell_reason_fa TEXT,
         wp_id INTEGER DEFAULT NULL,
         last_synced_at TEXT DEFAULT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS slots (
+        slot_id INTEGER PRIMARY KEY,
+        slot_code TEXT UNIQUE NOT NULL,
+        product_id INTEGER NOT NULL,
+        stock INTEGER NOT NULL,
+        max_capacity INTEGER NOT NULL,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        FOREIGN KEY (product_id) REFERENCES products(id)
       );
 
       CREATE TABLE IF NOT EXISTS transactions (
@@ -133,384 +159,281 @@ class PharmacyDatabase {
         created_at TEXT NOT NULL
       );
     `);
-
-    // Ensure columns exist on older tables
-    try {
-      this.db.exec('ALTER TABLE products ADD COLUMN wp_id INTEGER DEFAULT NULL;');
-    } catch {}
-    try {
-      this.db.exec('ALTER TABLE products ADD COLUMN last_synced_at TEXT DEFAULT NULL;');
-    } catch {}
   }
 
+
+  _seedIfEmpty() {
+    const slotCount = this.db.prepare('SELECT COUNT(*) AS cnt FROM slots').get()?.cnt || 0;
+    const prodCount = this.db.prepare('SELECT COUNT(*) AS cnt FROM products').get()?.cnt || 0;
+    if (slotCount === 0 || prodCount === 0) {
+      this._seedData();
+    }
+  }
+
+  //! داده ی اولیه
   _seedData() {
-    // 4 Main symptom categories matching "سر و درد", "قفسه سینه", "معده و گوارش", "پوست و زخم"
+    // 3 Main Kiosk Categories matching UI
     const categories = [
-      { id: 'head', name_fa: 'سر و درد', name_en: 'Head & Brain', icon: 'head', accent_color: '#0ea5e9' },
-      { id: 'chest', name_fa: 'قفسه سینه', name_en: 'Chest & Lungs', icon: 'lungs', accent_color: '#10b981' },
-      { id: 'stomach', name_fa: 'معده و گوارش', name_en: 'Stomach & Gut', icon: 'stomach', accent_color: '#f59e0b' },
-      { id: 'skin', name_fa: 'پوست و زخم', name_en: 'Skin & Care', icon: 'skin', accent_color: '#8b5cf6' }
+      { id: 'womens_health', name_fa: 'سلامت بانوان', name_en: "Women's Health", name_ar: 'صحة المرأة', icon: 'womens_health', accent_color: '#C43D80' },
+      { id: 'sexual_health', name_fa: 'سلامت جنسی', name_en: 'Sexual Health', name_ar: 'الصحة الجنسية', icon: 'sexual_health', accent_color: '#532B8C' },
+      { id: 'compounded', name_fa: 'پک‌های ترکیبی', name_en: 'Compound Packs', name_ar: 'الباقات المركبة', icon: 'compounded', accent_color: '#7C4DBF' }
     ];
 
-    const insCat = this.db.prepare('INSERT INTO categories VALUES (?, ?, ?, ?, ?)');
+    const insCat = this.db.prepare('INSERT OR REPLACE INTO categories (id, name_fa, name_en, name_ar, icon, accent_color) VALUES (?, ?, ?, ?, ?, ?)');
     for (const c of categories) {
-      insCat.run(c.id, c.name_fa, c.name_en, c.icon, c.accent_color);
+      insCat.run(c.id, c.name_fa, c.name_en, c.name_ar, c.icon, c.accent_color);
     }
 
-    // 16 Medical & Health Products across 16 Physical Slots (A1..F2) - Exactly matching extracted photos
+    // 10 Products (7 Individual Items + 3 Compound Packs) across 19 Physical Slots (340 Total Capacity)
     const products = [
-      // A1 (Slot 1)
       {
         id: 1,
-        product_code: 'PX-1042',
-        name_fa: 'استامینوفن ۵۰۰',
-        name_en: 'Acetaminophen 500mg',
-        category: 'head',
-        sub_category_fa: 'مسکن و تب بر',
-        slot_code: 'A1',
-        indication_fa: 'تسکین سردرد، تب و دردهای خفیف تا متوسط',
-        ingredients_fa: 'استامینوفن ۵۰۰ میلی‌گرم، نشاسته ذرت، منیزیم استئارات',
-        price: 48000,
-        slot_id: 1,
-        stock: 18,
-        max_capacity: 30,
+        product_code: 'PR-101',
+        name_fa: 'نوار بهداشتی مای‌لیدی (My Lady)',
+        name_en: 'My Lady Pad',
+        name_ar: 'فوط صحية ماي ليدي (My Lady)',
+        category: 'womens_health',
+        sub_category_fa: 'سلامت بانوان',
+        indication_fa: 'نوار بهداشتی نرم و ضدحساسیت مای‌لیدی با قدرت جذب بالا مناسب استفاده روزمره و شبانه',
+        ingredients_fa: 'الیاف پنبه‌ای نرم، لایه جاذب سلولزی، بدون عطر',
+        price: 85000,
         is_sensitive: 0,
-        image_key: 'px-1042',
-        cross_sell_id: 13,
-        cross_sell_title_fa: 'ویتامین C جوشان',
-        cross_sell_reason_fa: 'افزایش جذب و تسریع روند بهبود'
+        is_bestseller: 1,
+        image_key: 'my-lady-pad',
+        image_url: 'assets/products-webp/my_lady_pad.webp',
+        image_url_2: '',
+        cross_sell_id: 2,
+        cross_sell_title_fa: 'پد روزانه پنتی‌لاینر (Pantyliner)',
+        cross_sell_reason_fa: 'مکمل بهداشتی روزمره بانوان'
       },
-      // A2 (Slot 2)
       {
         id: 2,
-        product_code: 'PX-1051',
-        name_fa: 'ژلوفن ۴۰۰',
-        name_en: 'Gelofen 400mg',
-        category: 'head',
-        sub_category_fa: 'مسکن و تب بر',
-        slot_code: 'A2',
-        indication_fa: 'تسکین دردهای قاعدگی، دندان‌درد، میگرن و التهاب',
-        ingredients_fa: 'ایبوپروفن ۴۰۰ میلی‌گرم، ژلاتین دارویی، گلیسیرین',
-        price: 96000,
-        slot_id: 2,
-        stock: 3,
-        max_capacity: 30,
+        product_code: 'PR-102',
+        name_fa: 'پد روزانه پنتی‌لاینر (Pantyliner)',
+        name_en: 'Pantyliner',
+        name_ar: 'فوط يومية (Pantyliner)',
+        category: 'womens_health',
+        sub_category_fa: 'سلامت بانوان',
+        indication_fa: 'پد روزانه فوق نازک و تنفس‌پذیر Pantyliner برای حفظ پاکیزگی و طراوت در طول روز',
+        ingredients_fa: 'روکش کتان لطیف، لایه تنفسی ضدتعریق',
+        price: 65000,
         is_sensitive: 0,
-        image_key: 'px-1051',
+        is_bestseller: 0,
+        image_key: 'pantyliner',
+        image_url: 'assets/products-webp/pantyliner.webp',
+        image_url_2: '',
         cross_sell_id: 9,
-        cross_sell_title_fa: 'محافظ معده',
-        cross_sell_reason_fa: 'پیشگیری از تحریک اسید معده'
+        cross_sell_title_fa: 'پک روزانه بانوان (My Lady + Pantyliner)',
+        cross_sell_reason_fa: 'هر دو محصول در یک بسته اقتصادی'
       },
-      // B1 (Slot 3)
       {
         id: 3,
-        product_code: 'PX-1107',
-        name_fa: 'آدالت کلد',
-        name_en: 'Adult Cold',
-        category: 'chest',
-        sub_category_fa: 'سرماخوردگی',
-        slot_code: 'B1',
-        indication_fa: 'کاهش آبریزش، گرفتگی بینی و بدن‌درد',
-        ingredients_fa: 'استامینوفن ۳۲۵mg، فنیل‌افرین ۵mg، کلرفنیرامین ۲mg',
-        price: 72000,
-        slot_id: 3,
-        stock: 11,
-        max_capacity: 30,
+        product_code: 'PR-103',
+        name_fa: 'کاپ قاعدگی (Menstrual Cup)',
+        name_en: 'Menstrual Cup',
+        name_ar: 'كأس الحيض (Menstrual Cup)',
+        category: 'womens_health',
+        sub_category_fa: 'سلامت بانوان',
+        indication_fa: 'کاپ قاعدگی Menstrual Cup ساخته شده از سیلیکون پزشکی ۱۰۰٪ ضدحساسیت',
+        ingredients_fa: 'سیلیکون گرید پزشکی (Medical Grade Silicone)، فاقد BPA و لاتکس',
+        price: 290000,
         is_sensitive: 0,
-        image_key: 'px-1107',
-        cross_sell_id: 5,
-        cross_sell_title_fa: 'قرص مکیدنی گلو',
-        cross_sell_reason_fa: 'نرمی حنجره و تسکین سوزش گلو'
+        is_bestseller: 0,
+        image_key: 'menstrual-cup',
+        image_url: 'assets/products-webp/menstrual_cup.webp',
+        image_url_2: '',
+        cross_sell_id: 2,
+        cross_sell_title_fa: 'پد روزانه پنتی‌لاینر (Pantyliner)',
+        cross_sell_reason_fa: 'اطمینان بیشتر در روزهای اول دوره'
       },
-      // B2 (Slot 4)
       {
         id: 4,
-        product_code: 'PX-1120',
-        name_fa: 'شربت دیفن‌هیدرامین',
-        name_en: 'Diphenhydramine Syrup',
-        category: 'chest',
-        sub_category_fa: 'سرماخوردگی',
-        slot_code: 'B2',
-        indication_fa: 'بهبود سرفه‌های خشک، حساسیت تنفسی و آلرژی فصلی',
-        ingredients_fa: 'دیفن‌هیدرامین هیدروکلراید ۱۲.۵mg در ۵ml',
-        price: 54000,
-        slot_id: 4,
-        stock: 0, // Empty / red in slots map
-        max_capacity: 30,
-        is_sensitive: 0,
-        image_key: 'px-1120',
-        cross_sell_id: 13,
-        cross_sell_title_fa: 'ویتامین C جوشان',
-        cross_sell_reason_fa: 'تقویت سیستم ایمنی بدن'
+        product_code: 'PR-201',
+        name_fa: 'ژل احساس ایموشن (Emotion Gel)',
+        name_en: 'Emotion Gel',
+        name_ar: 'جل إيموشن (Emotion Gel)',
+        category: 'sexual_health',
+        sub_category_fa: 'سلامت جنسی',
+        indication_fa: 'ژل روان‌کننده Emotion Gel بر پایه آب، سازگار با لاتکس و بدون ایجاد حساسیت',
+        ingredients_fa: 'آب دیونیزه، گلیسیرین دارویی، عصاره مرطوب‌کننده ملایم',
+        price: 115000,
+        is_sensitive: 1,
+        is_bestseller: 1,
+        image_key: 'emotion-gel',
+        image_url: 'assets/products-webp/emotion_gel.webp',
+        image_url_2: '',
+        cross_sell_id: 7,
+        cross_sell_title_fa: 'کاندوم کدکس ۳ عددی (Kodex 3x)',
+        cross_sell_reason_fa: 'همراهی ایده‌آل برای راحتی بیشتر'
       },
-      // B3 (Slot 5)
       {
         id: 5,
-        product_code: 'PX-1131',
-        name_fa: 'قرص مکیدنی گلو',
-        name_en: 'Throat Lozenges',
-        category: 'chest',
-        sub_category_fa: 'سرماخوردگی',
-        slot_code: 'B3',
-        indication_fa: 'عسل و لیمو برای تسکین گلودرد و خشکی گلو',
-        ingredients_fa: 'اسانس لیمو و عسل، منتول، اسید سیتریک، ویتامین C',
-        price: 39000,
-        slot_id: 5,
-        stock: 22,
-        max_capacity: 30,
-        is_sensitive: 0,
-        image_key: 'px-1131',
-        cross_sell_id: 3,
-        cross_sell_title_fa: 'آدالت کلد',
-        cross_sell_reason_fa: 'درمان کامل علائم سرماخوردگی'
+        product_code: 'PR-202',
+        name_fa: 'اسپری تأخیری (Delay Spray)',
+        name_en: 'Delay Spray',
+        name_ar: 'بخاخ مؤخر (Delay Spray)',
+        category: 'sexual_health',
+        sub_category_fa: 'سلامت جنسی',
+        indication_fa: 'اسپری تأخیری Delay Spray با فرمولاسیون ملایم و استاندارد جهت بهبود کیفیت رابطه',
+        ingredients_fa: 'لیدوکائین ۱۰٪ استاندارد، ویتامین E، حلال ملایم پوستی',
+        price: 165000,
+        is_sensitive: 1,
+        is_bestseller: 0,
+        image_key: 'delay-spray',
+        image_url: 'assets/products-webp/delay_spray.webp',
+        image_url_2: '',
+        cross_sell_id: 6,
+        cross_sell_title_fa: 'کاندوم کدکس ۱۲ عددی (Kodex 12x)',
+        cross_sell_reason_fa: 'ترکیب کامل ایمنی و ماندگاری'
       },
-      // C1 (Slot 6)
       {
         id: 6,
-        product_code: 'PX-1203',
-        name_fa: 'آنتی‌اسید جویدنی',
-        name_en: 'Chewable Antacid',
-        category: 'stomach',
-        sub_category_fa: 'گوارشی',
-        slot_code: 'C1',
-        indication_fa: 'رفع سریع ترش کردن و سوزش سر دل',
-        ingredients_fa: 'هیدروکسید آلومینیوم ۲۰۰mg، هیدروکسید منیزیم ۲۰۰mg',
-        price: 42000,
-        slot_id: 6,
-        stock: 14,
-        max_capacity: 30,
-        is_sensitive: 0,
-        image_key: 'px-1203',
-        cross_sell_id: 9,
-        cross_sell_title_fa: 'محافظ معده',
-        cross_sell_reason_fa: 'کنترل پایدار اسید معده'
+        product_code: 'PR-203',
+        name_fa: 'کاندوم کدکس ۱۲ عددی (Kodex 12x)',
+        name_en: 'Kodex 12x',
+        name_ar: 'واقي ذكري كودكس ١٢ قطعة (Kodex 12x)',
+        category: 'sexual_health',
+        sub_category_fa: 'سلامت جنسی',
+        indication_fa: 'بسته اقتصادی ۱۲ عددی کاندوم Kodex لاتکس طبیعی با روان‌کننده و مخزن ایمن',
+        ingredients_fa: 'لاتکس ۱۰۰٪ طبیعی تست‌شده الکترونیکی، لوبریکانت سیلیکونی',
+        price: 145000,
+        is_sensitive: 1,
+        is_bestseller: 1,
+        image_key: 'kodex-12x',
+        image_url: 'assets/products-webp/kodex_12x.webp',
+        image_url_2: '',
+        cross_sell_id: 4,
+        cross_sell_title_fa: 'ژل احساس ایموشن (Emotion Gel)',
+        cross_sell_reason_fa: 'افزایش لطافت و راحتی رابطه'
       },
-      // C2 (Slot 7)
       {
         id: 7,
-        product_code: 'PX-1215',
-        name_fa: 'پودر ORS',
-        name_en: 'Oral Rehydration Salts',
-        category: 'stomach',
-        sub_category_fa: 'گوارشی',
-        slot_code: 'C2',
-        indication_fa: 'جبران آب و املاح بدن در اسهال و گرمازدگی',
-        ingredients_fa: 'سدیم کلراید ۲.۶g، گلوکز بی‌آب ۱۳.۵g، پتاسیم کلراید ۱.۵g',
-        price: 18000,
-        slot_id: 7,
-        stock: 4, // Limited stock
-        max_capacity: 30,
-        is_sensitive: 0,
-        image_key: 'px-1215',
-        cross_sell_id: 6,
-        cross_sell_title_fa: 'آنتی‌اسید جویدنی',
-        cross_sell_reason_fa: 'تسکین مشکلات گوارشی'
+        product_code: 'PR-204',
+        name_fa: 'کاندوم کدکس ۳ عددی (Kodex 3x)',
+        name_en: 'Kodex 3x',
+        name_ar: 'واقي ذكري كودكس ٣ قطع (Kodex 3x)',
+        category: 'sexual_health',
+        sub_category_fa: 'سلامت جنسی',
+        indication_fa: 'بسته ۳ عددی کاندوم کلاسیک Kodex با استاندارد ایمنی و لطافت بالا',
+        ingredients_fa: 'لاتکس طبیعی با کیفیت بالا، لوبریکانت پزشکی',
+        price: 55000,
+        is_sensitive: 1,
+        is_bestseller: 0,
+        image_key: 'kodex-3x',
+        image_url: 'assets/products-webp/kodex_3x.webp',
+        image_url_2: '',
+        cross_sell_id: 4,
+        cross_sell_title_fa: 'ژل احساس ایموشن (Emotion Gel)',
+        cross_sell_reason_fa: 'پیشنهاد ویژه در کنار پک ۳ عددی'
       },
-      // C3 (Slot 8)
       {
         id: 8,
-        product_code: 'PX-1220',
-        name_fa: 'ملین گیاهی',
-        name_en: 'Herbal Laxative',
-        category: 'stomach',
-        sub_category_fa: 'گوارشی',
-        slot_code: 'C3',
-        indication_fa: 'بهبود یبوست، تسهیل گوارش و حرکات دودی روده',
-        ingredients_fa: 'عصاره سنا، اسانس رازیانه، گل محمدی',
-        price: 25000,
-        slot_id: 8,
-        stock: 9,
-        max_capacity: 30,
-        is_sensitive: 0,
-        image_key: 'px-1220',
-        cross_sell_id: 7,
-        cross_sell_title_fa: 'پودر ORS',
-        cross_sell_reason_fa: 'حفظ تعادل هیدراتاسیون بدن'
+        product_code: 'PK-301',
+        name_fa: 'پک صمیمی (Emotion Gel + Kodex 3x)',
+        name_en: 'Intimate Pleasure Pack (Emotion Gel + Kodex 3x)',
+        name_ar: 'باقة المتعة الحميمة (Emotion Gel + Kodex 3x)',
+        category: 'compounded',
+        sub_category_fa: 'پک‌های ترکیبی',
+        indication_fa: 'شامل: ژل احساس (Emotion Gel) + کاندوم کدکس ۳ عددی (Kodex 3x)',
+        ingredients_fa: 'Emotion Gel + Kodex 3x',
+        price: 155000,
+        is_sensitive: 1,
+        is_bestseller: 0,
+        image_key: 'pack-intimate',
+        image_url: 'assets/products-webp/emotion_gel.webp',
+        image_url_2: 'assets/products-webp/kodex_3x.webp',
+        cross_sell_id: 10,
+        cross_sell_title_fa: 'پک دوام رابطه (Delay Spray + Kodex 12x)',
+        cross_sell_reason_fa: 'نسخه کامل‌تر با اسپری تأخیری و بسته ۱۲ عددی'
       },
-      // C4 (Slot 9)
       {
         id: 9,
-        product_code: 'PX-1225',
-        name_fa: 'محافظ معده',
-        name_en: 'Gastro Shield',
-        category: 'stomach',
-        sub_category_fa: 'گوارشی',
-        slot_code: 'C4',
-        indication_fa: 'کاهش پایدار اسید معده و حفاظت مخاط',
-        ingredients_fa: 'امپرازول ۲۰ میلی‌گرم پلت روده‌ای',
-        price: 30000,
-        slot_id: 9,
-        stock: 10,
-        max_capacity: 30,
+        product_code: 'PK-302',
+        name_fa: 'پک مراقبت بانوان (My Lady Pad + Pantyliner)',
+        name_en: 'Daily Feminine Care Pack (My Lady Pad + Pantyliner)',
+        name_ar: 'باقة العناية اليومية (My Lady Pad + Pantyliner)',
+        category: 'compounded',
+        sub_category_fa: 'پک‌های ترکیبی',
+        indication_fa: 'مراقبت و بهداشت روزانه بانوان — شامل: نوار بهداشتی (My Lady Pad) + پد روزانه (Pantyliner)',
+        ingredients_fa: 'My Lady Pad + Pantyliner',
+        price: 135000,
         is_sensitive: 0,
-        image_key: 'px-1225',
-        cross_sell_id: 6,
-        cross_sell_title_fa: 'آنتی‌اسید جویدنی',
-        cross_sell_reason_fa: 'رفع فوری سوزش سر دل'
+        is_bestseller: 0,
+        image_key: 'pack-feminine',
+        image_url: 'assets/products-webp/my_lady_pad.webp',
+        image_url_2: 'assets/products-webp/pantyliner.webp',
+        cross_sell_id: 3,
+        cross_sell_title_fa: 'کاپ قاعدگی (Menstrual Cup)',
+        cross_sell_reason_fa: 'مکمل مراقبت بهداشتی بانوان'
       },
-      // D1 (Slot 10)
       {
         id: 10,
-        product_code: 'PX-1330',
-        name_fa: 'کرم هیدروکورتیزون ۱٪',
-        name_en: 'Hydrocortisone 1% Cream',
-        category: 'skin',
-        sub_category_fa: 'پوست و زخم',
-        slot_code: 'D1',
-        indication_fa: 'ضد خارش قوی، رفع اگزمای پوستی و حساسیت',
-        ingredients_fa: 'هیدروکورتیزون استات ۱ گرم در ۱۰۰ گرم پایه کرم',
-        price: 42000,
-        slot_id: 10,
-        stock: 7,
-        max_capacity: 30,
-        is_sensitive: 0,
-        image_key: 'px-1330',
-        cross_sell_id: 11,
-        cross_sell_title_fa: 'چسب زخم ضدآب',
-        cross_sell_reason_fa: 'محافظت از ناحیه آسیب‌دیده'
-      },
-      // D2 (Slot 11)
-      {
-        id: 11,
-        product_code: 'PX-1325',
-        name_fa: 'چسب زخم ضدآب',
-        name_en: 'Waterproof Bandages',
-        category: 'skin',
-        sub_category_fa: 'پوست و زخم',
-        slot_code: 'D2',
-        indication_fa: 'محافظت استریل از بریدگی‌ها و خراشیدگی',
-        ingredients_fa: 'لایه پلی‌اورتان ضدآب، پد جاذب ضدچسبندگی',
-        price: 35000,
-        slot_id: 11,
-        stock: 30,
-        max_capacity: 30,
-        is_sensitive: 0,
-        image_key: 'px-1325',
-        cross_sell_id: 10,
-        cross_sell_title_fa: 'کرم هیدروکورتیزون',
-        cross_sell_reason_fa: 'تسکین التهاب پوست'
-      },
-      // D3 (Slot 12)
-      {
-        id: 12,
-        product_code: 'PX-1320',
-        name_fa: 'ژل آلوئه‌ورا',
-        name_en: 'Aloe Vera Gel',
-        category: 'skin',
-        sub_category_fa: 'پوست و زخم',
-        slot_code: 'D3',
-        indication_fa: 'آبرسان، التیام آفتاب‌سوختگی و بازسازی پوست',
-        ingredients_fa: 'عصاره خالص ژل آلوئه‌ورا ۹۹٪، آلانتوئین، ویتامین E',
-        price: 55000,
-        slot_id: 12,
-        stock: 0, // Empty / red in slots map
-        max_capacity: 30,
-        is_sensitive: 0,
-        image_key: 'px-1320',
-        cross_sell_id: 11,
-        cross_sell_title_fa: 'چسب زخم ضدآب',
-        cross_sell_reason_fa: 'پانسمان بهداشتی زخم'
-      },
-      // E1 (Slot 13)
-      {
-        id: 13,
-        product_code: 'PX-2210',
-        name_fa: 'ویتامین C جوشان',
-        name_en: 'Vitamin C Effervescent',
-        category: 'chest',
-        sub_category_fa: 'ویتامین و مکمل',
-        slot_code: 'E1',
-        indication_fa: 'تقویت سیستم ایمنی و تسریع بهبودی بدن',
-        ingredients_fa: 'اسید اسکوربیک ۱۰۰۰mg، زینک ۱۰mg، طعم پرتقالی طبیعی',
-        price: 112000,
-        slot_id: 13,
-        stock: 16,
-        max_capacity: 30,
-        is_sensitive: 0,
-        image_key: 'px-2210',
-        cross_sell_id: 14,
-        cross_sell_title_fa: 'ویتامین D3 ۱۰۰۰',
-        cross_sell_reason_fa: 'ترکیب طلایی تقویت ایمنی و استخوان'
-      },
-      // E2 (Slot 14)
-      {
-        id: 14,
-        product_code: 'PX-2218',
-        name_fa: 'ویتامین D3 ۱۰۰۰',
-        name_en: 'Vitamin D3 1000 IU',
-        category: 'head',
-        sub_category_fa: 'ویتامین و مکمل',
-        slot_code: 'E2',
-        indication_fa: 'سلامت استخوان و ایمنی، سافت‌ژل',
-        ingredients_fa: 'کوله کلسیفرول ۱۰۰۰ IU، روغن زیتون حامل، ژلاتین پوشش',
-        price: 138000,
-        slot_id: 14,
-        stock: 2, // Low stock
-        max_capacity: 30,
-        is_sensitive: 0,
-        image_key: 'px-2218',
-        cross_sell_id: 13,
-        cross_sell_title_fa: 'ویتامین C جوشان',
-        cross_sell_reason_fa: 'اغلب همراه این محصول خریداری می‌شود'
-      },
-      // F1 (Slot 15)
-      {
-        id: 15,
-        product_code: 'PX-4401',
-        name_fa: 'تست بارداری',
-        name_en: 'Pregnancy Rapid Test',
-        category: 'skin',
-        sub_category_fa: 'بهداشت شخصی',
-        slot_code: 'F1',
-        indication_fa: 'تشخیص سریع خانگی hCG با دقت ۹۹.۸٪',
-        ingredients_fa: 'نوار تشخیصی آنتی‌بادی منوکلونال، پد جاذب استریل',
-        price: 45000,
-        slot_id: 15,
-        stock: 12,
-        max_capacity: 30,
-        is_sensitive: 1, // Sensitive product for privacy mode
-        image_key: 'px-4401',
-        cross_sell_id: 16,
-        cross_sell_title_fa: 'کاندوم کلاسیک',
-        cross_sell_reason_fa: 'مراقبت بهداشتی پیشرفته'
-      },
-      // F2 (Slot 16)
-      {
-        id: 16,
-        product_code: 'PX-4410',
-        name_fa: 'کاندوم کلاسیک',
-        name_en: 'Classic Condom',
-        category: 'skin',
-        sub_category_fa: 'بهداشت شخصی',
-        slot_code: 'F2',
-        indication_fa: 'لاتکس طبیعی با لوبریکانت سیلیکونی و مخزن',
-        ingredients_fa: 'لاتکس ۱۰۰٪ طبیعی، لوبریکانت سیلیکونی پزشکی',
-        price: 65000,
-        slot_id: 16,
-        stock: 5, // Limited stock
-        max_capacity: 30,
-        is_sensitive: 1, // Sensitive product for privacy mode
-        image_key: 'px-4410',
-        cross_sell_id: 15,
-        cross_sell_title_fa: 'تست بارداری',
-        cross_sell_reason_fa: 'محصولات بهداشت خانواده'
+        product_code: 'PK-303',
+        name_fa: 'پک دوام رابطه (Delay Spray + Kodex 12x)',
+        name_en: 'Extended Pleasure Pack (Delay Spray + Kodex 12x)',
+        name_ar: 'باقة الأداء المتكامل (Delay Spray + Kodex 12x)',
+        category: 'compounded',
+        sub_category_fa: 'پک‌های ترکیبی',
+        indication_fa: 'یک پک کامل‌تر برای بهبود تجربه رابطه — شامل: اسپری تأخیری (Delay Spray) + کاندوم کدکس ۱۲ عددی (Kodex 12x)',
+        ingredients_fa: 'Delay Spray + Kodex 12x',
+        price: 285000,
+        is_sensitive: 1,
+        is_bestseller: 0,
+        image_key: 'pack-extended',
+        image_url: 'assets/products-webp/delay_spray.webp',
+        image_url_2: 'assets/products-webp/kodex_12x.webp',
+        cross_sell_id: 4,
+        cross_sell_title_fa: 'ژل احساس ایموشن (Emotion Gel)',
+        cross_sell_reason_fa: 'افزایش لطافت در کنار پک کامل'
       }
     ];
 
     const insProd = this.db.prepare(`
       INSERT INTO products (
-        id, product_code, name_fa, name_en, category, sub_category_fa, slot_code,
-        indication_fa, ingredients_fa, price, slot_id, stock, max_capacity,
-        is_active, is_sensitive, image_key, cross_sell_id, cross_sell_title_fa, cross_sell_reason_fa
+        id, product_code, name_fa, name_en, name_ar, category, sub_category_fa,
+        indication_fa, ingredients_fa, price, is_active, is_sensitive, is_bestseller,
+        image_key, image_url, image_url_2, cross_sell_id, cross_sell_title_fa, cross_sell_reason_fa
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const p of products) {
       insProd.run(
-        p.id, p.product_code, p.name_fa, p.name_en, p.category, p.sub_category_fa, p.slot_code,
-        p.indication_fa, p.ingredients_fa, p.price, p.slot_id, p.stock, p.max_capacity,
-        p.is_active || 1, p.is_sensitive || 0, p.image_key, p.cross_sell_id, p.cross_sell_title_fa, p.cross_sell_reason_fa
+        p.id, p.product_code, p.name_fa, p.name_en, p.name_ar, p.category, p.sub_category_fa,
+        p.indication_fa, p.ingredients_fa, p.price, 1, p.is_sensitive || 0, p.is_bestseller || 0,
+        p.image_key, p.image_url, p.image_url_2 || '', p.cross_sell_id, p.cross_sell_title_fa, p.cross_sell_reason_fa
       );
+    }
+
+    // 19 Physical Slots: 15 x 20-cap + 4 x 10-cap = 340 total capacity/stock
+    // 7 items x 2 slots (14) + 3 packs x 1 slot (3) + 2 extra slots (My Lady Pad & Kodex 12x) = 19 slots
+    const slots = [
+      { slot_id: 1, slot_code: 'R01', product_id: 1, max_capacity: 20, stock: 20 },
+      { slot_id: 2, slot_code: 'R02', product_id: 1, max_capacity: 20, stock: 20 },
+      { slot_id: 3, slot_code: 'R03', product_id: 1, max_capacity: 20, stock: 20 },
+      { slot_id: 4, slot_code: 'R04', product_id: 2, max_capacity: 20, stock: 20 },
+      { slot_id: 5, slot_code: 'R05', product_id: 2, max_capacity: 20, stock: 20 },
+      { slot_id: 6, slot_code: 'R06', product_id: 3, max_capacity: 20, stock: 20 },
+      { slot_id: 7, slot_code: 'R07', product_id: 4, max_capacity: 20, stock: 20 },
+      { slot_id: 8, slot_code: 'R08', product_id: 4, max_capacity: 20, stock: 20 },
+      { slot_id: 9, slot_code: 'R09', product_id: 5, max_capacity: 20, stock: 20 },
+      { slot_id: 10, slot_code: 'R10', product_id: 5, max_capacity: 20, stock: 20 },
+      { slot_id: 11, slot_code: 'R11', product_id: 6, max_capacity: 20, stock: 20 },
+      { slot_id: 12, slot_code: 'R12', product_id: 6, max_capacity: 20, stock: 20 },
+      { slot_id: 13, slot_code: 'R13', product_id: 6, max_capacity: 20, stock: 20 },
+      { slot_id: 14, slot_code: 'R14', product_id: 7, max_capacity: 20, stock: 20 },
+      { slot_id: 15, slot_code: 'R15', product_id: 7, max_capacity: 20, stock: 20 },
+      { slot_id: 16, slot_code: 'R16', product_id: 3, max_capacity: 10, stock: 10 },
+      { slot_id: 17, slot_code: 'R17', product_id: 8, max_capacity: 10, stock: 10 },
+      { slot_id: 18, slot_code: 'R18', product_id: 9, max_capacity: 10, stock: 10 },
+      { slot_id: 19, slot_code: 'R19', product_id: 10, max_capacity: 10, stock: 10 }
+    ];
+
+    const insSlot = this.db.prepare(`
+      INSERT INTO slots (slot_id, slot_code, product_id, stock, max_capacity, is_active)
+      VALUES (?, ?, ?, ?, ?, 1)
+    `);
+    for (const s of slots) {
+      insSlot.run(s.slot_id, s.slot_code, s.product_id, s.stock, s.max_capacity);
     }
 
     // 10 Standard System Error Codes (E001 - E010)
@@ -532,17 +455,17 @@ class PharmacyDatabase {
       insErr.run(e.code, e.title_fa, e.severity, e.description_fa);
     }
 
-    // Seed realistic initial transactions matching image copy 10.png
+    // Seed realistic initial transactions aligned with 10 products & 19 slots
     const sampleTrx = [
-      { code: 'TX-88213', prod: 1, slot: 1, amt: 48000, status: 'DISPENSED', pay: 'کارت', module: 'DSP', err: null, time: '14:32' },
-      { code: 'TX-88212', prod: 13, slot: 13, amt: 224000, status: 'DISPENSED', pay: 'QR', module: 'DSP', err: null, time: '14:05' },
-      { code: 'TX-88211', prod: 4, slot: 4, amt: 54000, status: 'REFUND_PENDING', pay: 'کارت', module: 'PAY', err: 'E002', time: '13:48' },
-      { code: 'TX-88210', prod: 11, slot: 11, amt: 35000, status: 'DISPENSED', pay: 'کارت', module: 'DSP', err: null, time: '13:20' },
-      { code: 'TX-88209', prod: 2, slot: 2, amt: 96000, status: 'DISPENSED', pay: 'کارت', module: 'DSP', err: null, time: '12:59' },
-      { code: 'TX-88208', prod: 7, slot: 7, amt: 36000, status: 'FAILED', pay: 'QR', module: 'DSP', err: 'E002', time: '12:41' },
-      { code: 'TX-88207', prod: 3, slot: 3, amt: 72000, status: 'DISPENSED', pay: 'کارت', module: 'DSP', err: null, time: '11:17' },
-      { code: 'TX-88206', prod: 5, slot: 5, amt: 78000, status: 'DISPENSED', pay: 'کارت', module: 'DSP', err: null, time: '10:02' },
-      { code: 'TX-88205', prod: 6, slot: 6, amt: 42000, status: 'FAILED', pay: 'QR', module: 'TRX', err: 'USER_CANCELLED', time: '09:34' }
+      { code: 'TX-88213', prod: 1, slot: 1, amt: 85000, status: 'DISPENSED', pay: 'کارت', module: 'DSP', err: null, time: '14:32' },
+      { code: 'TX-88212', prod: 6, slot: 11, amt: 145000, status: 'DISPENSED', pay: 'QR', module: 'DSP', err: null, time: '14:05' },
+      { code: 'TX-88211', prod: 8, slot: 17, amt: 155000, status: 'DISPENSED', pay: 'کارت', module: 'DSP', err: null, time: '13:48' },
+      { code: 'TX-88210', prod: 4, slot: 7, amt: 115000, status: 'DISPENSED', pay: 'کارت', module: 'DSP', err: null, time: '13:20' },
+      { code: 'TX-88209', prod: 2, slot: 4, amt: 65000, status: 'DISPENSED', pay: 'کارت', module: 'DSP', err: null, time: '12:59' },
+      { code: 'TX-88208', prod: 7, slot: 14, amt: 55000, status: 'FAILED', pay: 'QR', module: 'DSP', err: 'E002', time: '12:41' },
+      { code: 'TX-88207', prod: 3, slot: 6, amt: 290000, status: 'DISPENSED', pay: 'کارت', module: 'DSP', err: null, time: '11:17' },
+      { code: 'TX-88206', prod: 5, slot: 9, amt: 165000, status: 'DISPENSED', pay: 'کارت', module: 'DSP', err: null, time: '10:02' },
+      { code: 'TX-88205', prod: 9, slot: 18, amt: 135000, status: 'FAILED', pay: 'QR', module: 'TRX', err: 'USER_CANCELLED', time: '09:34' }
     ];
 
     const insTrx = this.db.prepare(`
@@ -561,19 +484,19 @@ class PharmacyDatabase {
   _setupMemoryFallback() {
     this.memoryStore = {
       categories: [
-        { id: 'head', name_fa: 'سر و درد', name_en: 'Head & Brain', icon: 'head', accent_color: '#0ea5e9' },
-        { id: 'chest', name_fa: 'قفسه سینه', name_en: 'Chest & Lungs', icon: 'lungs', accent_color: '#10b981' },
-        { id: 'stomach', name_fa: 'معده و گوارش', name_en: 'Stomach & Gut', icon: 'stomach', accent_color: '#f59e0b' },
-        { id: 'skin', name_fa: 'پوست و زخم', name_en: 'Skin & Care', icon: 'skin', accent_color: '#8b5cf6' }
+        { id: 'womens_health', name_fa: 'سلامت بانوان', name_en: "Women's Health", name_ar: 'صحة المرأة', icon: 'womens_health', accent_color: '#C43D80' },
+        { id: 'sexual_health', name_fa: 'سلامت جنسی', name_en: 'Sexual Health', name_ar: 'الصحة الجنسية', icon: 'sexual_health', accent_color: '#532B8C' },
+        { id: 'compounded', name_fa: 'پک‌های ترکیبی', name_en: 'Compound Packs', name_ar: 'الباقات المركبة', icon: 'compounded', accent_color: '#7C4DBF' }
       ],
       products: [],
+      slots: [],
       transactions: [],
       auditLogs: [],
       systemErrors: []
     };
   }
 
-  // --- Products & Categories API ---
+  // --- Products, Slots & Categories API ---
 
   getCategories() {
     if (this.db) {
@@ -582,14 +505,43 @@ class PharmacyDatabase {
     return this.memoryStore.categories;
   }
 
+  //! خواندن اسلات های محصول
+
+  _hydrateProductRow(p) {
+    if (!p) return null;
+    const productSlots = this.db
+      ? this.db.prepare('SELECT slot_id, slot_code, product_id, stock, max_capacity, is_active FROM slots WHERE product_id = ? ORDER BY slot_id ASC').all(p.id)
+      : (this.memoryStore.slots || []).filter(s => s.product_id === p.id);
+
+    const activeSlots = productSlots.filter(s => s.is_active);
+    const totalStock = activeSlots.reduce((sum, s) => sum + (s.stock || 0), 0);
+    const totalCapacity = productSlots.reduce((sum, s) => sum + (s.max_capacity || 0), 0);
+    const nextSlot = activeSlots.find(s => s.stock > 0) || productSlots[0] || null;
+
+    return {
+      ...p,
+      stock: totalStock,
+      total_stock: totalStock,
+      max_capacity: totalCapacity,
+      slot_count: productSlots.length,
+      slot_id: nextSlot ? nextSlot.slot_id : null,
+      slot_code: nextSlot ? nextSlot.slot_code : '',
+      slots: productSlots
+    };
+  }
+
+  //! محصولات فعال
   getProducts(category = 'all') {
     if (this.db) {
-      if (category && category !== 'all') {
-        return this.db.prepare('SELECT * FROM products WHERE category = ? ORDER BY slot_id ASC').all(category);
-      }
-      return this.db.prepare('SELECT * FROM products ORDER BY slot_id ASC').all();
+      const rows = (category && category !== 'all')
+        ? this.db.prepare('SELECT * FROM products WHERE category = ? AND is_active = 1 ORDER BY id ASC').all(category)
+        : this.db.prepare('SELECT * FROM products WHERE is_active = 1 ORDER BY id ASC').all();
+      return rows.map(r => this._hydrateProductRow(r));
     }
-    return this.memoryStore.products;
+    const list = (category && category !== 'all')
+      ? this.memoryStore.products.filter(p => p.category === category)
+      : this.memoryStore.products;
+    return list.map(p => this._hydrateProductRow(p));
   }
 
   // Alias for backward compatibility
@@ -597,18 +549,81 @@ class PharmacyDatabase {
     return this.getProducts(category);
   }
 
+
   getProductById(id) {
+    if (!id) return null;
     if (this.db) {
-      return this.db.prepare('SELECT * FROM products WHERE id = ?').get(id);
+      const row = this.db.prepare('SELECT * FROM products WHERE id = ?').get(id);
+      return this._hydrateProductRow(row);
     }
-    return this.memoryStore.products.find(p => p.id === id);
+    const found = this.memoryStore.products.find(p => p.id === id);
+    return this._hydrateProductRow(found);
+  }
+
+  getSlots() {
+    if (this.db) {
+      return this.db.prepare(`
+        SELECT s.*, p.product_code, p.name_fa, p.name_en, p.name_ar, p.category, p.price, p.image_url, p.image_key
+        FROM slots s
+        JOIN products p ON p.id = s.product_id
+        ORDER BY s.slot_id ASC
+      `).all();
+    }
+    return this.memoryStore.slots || [];
+  }
+
+  getSlotById(slotId) {
+    if (this.db) {
+      return this.db.prepare(`
+        SELECT s.*, p.product_code, p.name_fa, p.name_en, p.name_ar, p.category, p.price, p.image_url, p.image_key
+        FROM slots s
+        JOIN products p ON p.id = s.product_id
+        WHERE s.slot_id = ?
+      `).get(slotId);
+    }
+    return (this.memoryStore.slots || []).find(s => s.slot_id === slotId) || null;
   }
 
   getProductBySlot(slotId) {
+    if (!slotId) return null;
     if (this.db) {
-      return this.db.prepare('SELECT * FROM products WHERE slot_id = ?').get(slotId);
+      const row = this.db.prepare(`
+        SELECT p.*, s.slot_id, s.slot_code, s.stock, s.max_capacity, s.is_active AS slot_is_active
+        FROM slots s
+        JOIN products p ON p.id = s.product_id
+        WHERE s.slot_id = ?
+      `).get(slotId);
+      if (!row) return null;
+      const totalStockRow = this.db.prepare('SELECT COALESCE(SUM(stock), 0) AS total FROM slots WHERE product_id = ? AND is_active = 1').get(row.id);
+      return {
+        ...row,
+        total_stock: totalStockRow ? totalStockRow.total : row.stock
+      };
     }
-    return this.memoryStore.products.find(p => p.slot_id === slotId);
+    const slot = (this.memoryStore.slots || []).find(s => s.slot_id === slotId);
+    if (!slot) return null;
+    const prod = this.memoryStore.products.find(p => p.id === slot.product_id);
+    if (!prod) return null;
+    return {
+      ...prod,
+      slot_id: slot.slot_id,
+      slot_code: slot.slot_code,
+      stock: slot.stock,
+      max_capacity: slot.max_capacity
+    };
+  }
+
+  findAvailableSlotForProduct(productId) {
+    if (!productId) return null;
+    if (this.db) {
+      return this.db.prepare(`
+        SELECT * FROM slots
+        WHERE product_id = ? AND is_active = 1 AND stock > 0
+        ORDER BY slot_id ASC
+        LIMIT 1
+      `).get(productId) || null;
+    }
+    return (this.memoryStore.slots || []).find(s => s.product_id === productId && s.is_active && s.stock > 0) || null;
   }
 
   // --- Transactions API ---
@@ -738,30 +753,32 @@ class PharmacyDatabase {
   }
 
   updateStock(slotId, delta, changedBy = 'operator') {
-    const product = this.getProductBySlot(slotId);
-    if (!product) return null;
+    const slotItem = this.getProductBySlot(slotId);
+    if (!slotItem) return null;
 
-    const oldStock = product.stock;
-    const newStock = Math.max(0, oldStock + delta);
+    const oldStock = slotItem.stock;
+    const maxCap = slotItem.max_capacity || 20;
+    const newStock = Math.min(maxCap, Math.max(0, oldStock + delta));
     const now = new Date().toISOString();
 
     // Compute cryptographic SHA-256 hash
     const prevHash = this._getLatestAuditHash();
-    const dataToHash = `${slotId}:${product.id}:${oldStock}:${newStock}:${delta}:${changedBy}:${now}:${prevHash}`;
+    const dataToHash = `${slotId}:${slotItem.id}:${oldStock}:${newStock}:${delta}:${changedBy}:${now}:${prevHash}`;
     const hashSignature = crypto.createHash('sha256').update(dataToHash).digest('hex');
 
     if (this.db) {
-      this.db.prepare('UPDATE products SET stock = ? WHERE slot_id = ?').run(newStock, slotId);
+      this.db.prepare('UPDATE slots SET stock = ? WHERE slot_id = ?').run(newStock, slotId);
       this.db.prepare(`
         INSERT INTO inventory_audit_logs (slot_id, product_id, old_stock, new_stock, delta, changed_by, hash_signature, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(slotId, product.id, oldStock, newStock, delta, changedBy, hashSignature, now);
+      `).run(slotId, slotItem.id, oldStock, newStock, delta, changedBy, hashSignature, now);
     } else {
-      product.stock = newStock;
+      const slotRef = (this.memoryStore.slots || []).find(s => s.slot_id === slotId);
+      if (slotRef) slotRef.stock = newStock;
       this.memoryStore.auditLogs.unshift({
         id: this.memoryStore.auditLogs.length + 1,
         slot_id: slotId,
-        product_id: product.id,
+        product_id: slotItem.id,
         old_stock: oldStock,
         new_stock: newStock,
         delta,
@@ -771,7 +788,47 @@ class PharmacyDatabase {
       });
     }
 
-    return { slotId, productId: product.id, oldStock, newStock, delta, hashSignature };
+    return {
+      slotId,
+      slot_id: slotId,
+      productId: slotItem.id,
+      product_id: slotItem.id,
+      oldStock,
+      old_stock: oldStock,
+      newStock,
+      new_stock: newStock,
+      delta,
+      hash: hashSignature,
+      hashSignature
+    };
+  }
+
+  toggleSlotActive(slotId, isActive) {
+    const val = isActive ? 1 : 0;
+    if (this.db) {
+      this.db.prepare('UPDATE slots SET is_active = ? WHERE slot_id = ?').run(val, slotId);
+      return this.getSlotById(slotId);
+    }
+    const slot = (this.memoryStore.slots || []).find(s => s.slot_id === slotId);
+    if (slot) slot.is_active = val;
+    return slot || null;
+  }
+
+  restockAll() {
+    if (this.db) {
+      const slots = this.db.prepare('SELECT slot_id, product_id, stock, max_capacity FROM slots ORDER BY slot_id ASC').all();
+      for (const s of slots) {
+        const delta = s.max_capacity - s.stock;
+        if (delta !== 0) {
+          this.updateStock(s.slot_id, delta, 'admin_restock_all');
+        }
+      }
+      return this.getProducts('all');
+    }
+    for (const s of (this.memoryStore.slots || [])) {
+      s.stock = s.max_capacity;
+    }
+    return this.getProducts('all');
   }
 
   _getLatestAuditHash() {
@@ -841,16 +898,19 @@ class PharmacyDatabase {
     return this.memoryStore.products.find(p => p.wp_id === wpId);
   }
 
+  //! همگام سازی با وردپرس
   upsertWordPressProduct(wpProd) {
     const now = new Date().toISOString();
     if (this.db) {
-      // 1. Check if product already exists by wp_id, slot_id, or product_code
       let existing = null;
       if (wpProd.wp_id) {
         existing = this.db.prepare('SELECT * FROM products WHERE wp_id = ?').get(wpProd.wp_id);
       }
       if (!existing && wpProd.slot_id) {
-        existing = this.db.prepare('SELECT * FROM products WHERE slot_id = ?').get(wpProd.slot_id);
+        const slotRow = this.db.prepare('SELECT product_id FROM slots WHERE slot_id = ?').get(wpProd.slot_id);
+        if (slotRow) {
+          existing = this.db.prepare('SELECT * FROM products WHERE id = ?').get(slotRow.product_id);
+        }
       }
       if (!existing && wpProd.product_code) {
         existing = this.db.prepare('SELECT * FROM products WHERE product_code = ?').get(wpProd.product_code);
@@ -863,7 +923,6 @@ class PharmacyDatabase {
             name_fa = COALESCE(?, name_fa),
             name_en = COALESCE(?, name_en),
             price = COALESCE(?, price),
-            stock = COALESCE(?, stock),
             is_active = COALESCE(?, is_active),
             last_synced_at = ?
           WHERE id = ?
@@ -872,38 +931,48 @@ class PharmacyDatabase {
           wpProd.name_fa || null,
           wpProd.name_en || null,
           wpProd.price !== undefined ? wpProd.price : null,
-          wpProd.stock !== undefined ? wpProd.stock : null,
           wpProd.is_active !== undefined ? wpProd.is_active : null,
           now,
           existing.id
         );
+
+        if (wpProd.stock !== undefined && wpProd.slot_id) {
+          this.db.prepare('UPDATE slots SET stock = MIN(max_capacity, MAX(0, ?)) WHERE slot_id = ?').run(wpProd.stock, wpProd.slot_id);
+        }
         return this.getProductById(existing.id);
       } else {
         const nextId = (this.db.prepare('SELECT MAX(id) as max_id FROM products').get()?.max_id || 0) + 1;
-        const slotId = wpProd.slot_id || nextId;
-        const slotCode = wpProd.slot_code || `S${slotId}`;
+        const nextSlotId = wpProd.slot_id || ((this.db.prepare('SELECT MAX(slot_id) as max_slot FROM slots').get()?.max_slot || 0) + 1);
+        const slotCode = wpProd.slot_code || `R${String(nextSlotId).padStart(2, '0')}`;
         const prodCode = wpProd.product_code || `WP-${wpProd.wp_id || nextId}`;
+        const maxCap = wpProd.max_capacity || 20;
+        const initStock = Math.min(maxCap, Math.max(0, wpProd.stock || 0));
 
         this.db.prepare(`
           INSERT INTO products (
-            id, product_code, name_fa, name_en, category, sub_category_fa, slot_code,
-            indication_fa, ingredients_fa, price, slot_id, stock, max_capacity,
-            is_active, is_sensitive, image_key, wp_id, last_synced_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            id, product_code, name_fa, name_en, name_ar, category, sub_category_fa,
+            indication_fa, ingredients_fa, price, is_active, is_sensitive, is_bestseller,
+            image_key, image_url, wp_id, last_synced_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
-          nextId, prodCode, wpProd.name_fa || 'داروی جدید', wpProd.name_en || 'New Medicine',
-          wpProd.category || 'head', wpProd.sub_category_fa || 'داروخانه', slotCode,
+          nextId, prodCode, wpProd.name_fa || 'داروی جدید', wpProd.name_en || 'New Product', wpProd.name_en || '',
+          wpProd.category || 'womens_health', wpProd.sub_category_fa || 'داروخانه',
           wpProd.indication_fa || '', wpProd.ingredients_fa || '', wpProd.price || 50000,
-          slotId, wpProd.stock || 0, wpProd.max_capacity || 30,
-          wpProd.is_active !== undefined ? wpProd.is_active : 1, 0,
-          wpProd.image_key || 'px-1042', wpProd.wp_id || null, now
+          wpProd.is_active !== undefined ? wpProd.is_active : 1, 0, 0,
+          wpProd.image_key || 'my-lady-pad', wpProd.image_url || 'assets/products-webp/my_lady_pad.webp',
+          wpProd.wp_id || null, now
         );
+
+        this.db.prepare(`
+          INSERT OR REPLACE INTO slots (slot_id, slot_code, product_id, stock, max_capacity, is_active)
+          VALUES (?, ?, ?, ?, ?, 1)
+        `).run(nextSlotId, slotCode, nextId, initStock, maxCap);
+
         return this.getProductById(nextId);
       }
     } else {
       let existing = this.memoryStore.products.find(p =>
         (wpProd.wp_id && p.wp_id === wpProd.wp_id) ||
-        (wpProd.slot_id && p.slot_id === wpProd.slot_id) ||
         (wpProd.product_code && p.product_code === wpProd.product_code)
       );
 
@@ -912,34 +981,33 @@ class PharmacyDatabase {
         if (wpProd.name_fa) existing.name_fa = wpProd.name_fa;
         if (wpProd.name_en) existing.name_en = wpProd.name_en;
         if (wpProd.price !== undefined) existing.price = wpProd.price;
-        if (wpProd.stock !== undefined) existing.stock = wpProd.stock;
         if (wpProd.is_active !== undefined) existing.is_active = wpProd.is_active;
         existing.last_synced_at = now;
-        return existing;
+        return this._hydrateProductRow(existing);
       } else {
         const nextId = this.memoryStore.products.length + 1;
         const newProd = {
           id: nextId,
           product_code: wpProd.product_code || `WP-${wpProd.wp_id || nextId}`,
           name_fa: wpProd.name_fa || 'داروی جدید',
-          name_en: wpProd.name_en || 'New Medicine',
-          category: wpProd.category || 'head',
+          name_en: wpProd.name_en || 'New Product',
+          name_ar: wpProd.name_en || '',
+          category: wpProd.category || 'womens_health',
           sub_category_fa: wpProd.sub_category_fa || 'داروخانه',
-          slot_code: wpProd.slot_code || `S${nextId}`,
           indication_fa: wpProd.indication_fa || '',
           ingredients_fa: wpProd.ingredients_fa || '',
           price: wpProd.price || 50000,
-          slot_id: wpProd.slot_id || nextId,
-          stock: wpProd.stock || 0,
-          max_capacity: wpProd.max_capacity || 30,
           is_active: wpProd.is_active !== undefined ? wpProd.is_active : 1,
           is_sensitive: 0,
-          image_key: wpProd.image_key || 'px-1042',
+          is_bestseller: 0,
+          image_key: wpProd.image_key || 'my-lady-pad',
+          image_url: wpProd.image_url || 'assets/products-webp/my_lady_pad.webp',
+          image_url_2: wpProd.image_url_2 || '',
           wp_id: wpProd.wp_id || null,
           last_synced_at: now
         };
         this.memoryStore.products.push(newProd);
-        return newProd;
+        return this._hydrateProductRow(newProd);
       }
     }
   }

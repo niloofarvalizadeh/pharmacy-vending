@@ -27,14 +27,18 @@ export const DICTIONARIES = {
     categoriesTitle: 'دسته‌بندی‌ها',
     categorySexualHealth: 'سلامت جنسی',
     categoryWomensHealth: 'سلامت بانوان',
-    categoryCompounded: 'داروهای ترکیبی',
+    categoryCompounded: 'پک‌های ترکیبی',
+    categoryAll: 'همه محصولات',
 
     // Catalog View
     back: 'بازگشت',
     breadcrumbSexualHealth: 'صفحه اصلی / سلامت جنسی',
     breadcrumbWomensHealth: 'صفحه اصلی / سلامت بانوان',
-    breadcrumbCompounded: 'صفحه اصلی / داروهای ترکیبی',
+    breadcrumbCompounded: 'صفحه اصلی / پک‌های ترکیبی',
+    breadcrumbAll: 'صفحه اصلی / همه محصولات',
     pageIndicator: 'صفحه ۱ از ۲',
+    pageOf: 'صفحه {page} از {total}',
+    outOfStock: 'ناموجود',
     buy: 'خرید',
     currencyUnit: 'تومان',
 
@@ -54,14 +58,17 @@ export const DICTIONARIES = {
     takeProductInstruction: 'لطفاً خرید خود را از محفظه پایین بردارید',
     receiptPrinting: 'رسید شما در حال چاپ است...',
 
-    // Products
-    prod_vitaminc: 'قرص جوشان ویتامین C',
-    prod_multivitamin: 'مولتی‌ویتامین',
-    prod_omega3: 'کپسول امگا ۳',
-    prod_kodex: 'کاندوم کلاسیک کدکس',
-    prod_lube: 'ژل لوبریکانت روان‌کننده',
-    prod_pregnancy_test: 'تست بارداری خودکار',
-    prod_feminine_wash: 'ژل بهداشتی بانوان'
+    // Products (10 Kiosk Items)
+    prod_mylady_pad: 'نوار بهداشتی مای‌لیدی (My Lady)',
+    prod_pantyliner: 'پد روزانه پنتی‌لاینر (Pantyliner)',
+    prod_menstrual_cup: 'کاپ قاعدگی (Menstrual Cup)',
+    prod_emotion_gel: 'ژل احساس ایموشن (Emotion Gel)',
+    prod_delay_spray: 'اسپری تأخیری (Delay Spray)',
+    prod_kodex_12x: 'کاندوم کدکس ۱۲ عددی (Kodex 12x)',
+    prod_kodex_3x: 'کاندوم کدکس ۳ عددی (Kodex 3x)',
+    prod_pack_intimate: 'پک صمیمی (Emotion Gel + Kodex 3x)',
+    prod_pack_feminine: 'پک مراقبت بانوان (My Lady Pad + Pantyliner)',
+    prod_pack_extended: 'پک دوام رابطه (Delay Spray + Kodex 12x)'
   },
 
   en: {
@@ -85,14 +92,18 @@ export const DICTIONARIES = {
     categoriesTitle: 'Categories',
     categorySexualHealth: 'Sexual Health',
     categoryWomensHealth: "Women's Health",
-    categoryCompounded: 'Compounded Medications',
+    categoryCompounded: 'Compound Packs',
+    categoryAll: 'All Products',
 
     // Catalog View
     back: 'Back',
     breadcrumbSexualHealth: 'Home / Sexual Health',
     breadcrumbWomensHealth: "Home / Women's Health",
-    breadcrumbCompounded: 'Home / Compounded Medications',
+    breadcrumbCompounded: 'Home / Compound Packs',
+    breadcrumbAll: 'Home / All Products',
     pageIndicator: 'Page 1 of 2',
+    pageOf: 'Page {page} of {total}',
+    outOfStock: 'Out of Stock',
     buy: 'Buy',
     currencyUnit: 'Toman',
 
@@ -112,14 +123,17 @@ export const DICTIONARIES = {
     takeProductInstruction: 'Please collect your items from the lower compartment',
     receiptPrinting: 'Your receipt is being printed...',
 
-    // Products
-    prod_vitaminc: 'Vitamin C Effervescent',
-    prod_multivitamin: 'Multivitamin Formula',
-    prod_omega3: 'Omega-3 Capsules',
-    prod_kodex: 'Kodex Classic Condoms',
-    prod_lube: 'Lubricant Gel',
-    prod_pregnancy_test: 'Rapid Pregnancy Test',
-    prod_feminine_wash: 'Feminine Intimate Wash'
+    // Products (10 Kiosk Items)
+    prod_mylady_pad: 'My Lady Pad',
+    prod_pantyliner: 'Pantyliner',
+    prod_menstrual_cup: 'Menstrual Cup',
+    prod_emotion_gel: 'Emotion Gel',
+    prod_delay_spray: 'Delay Spray',
+    prod_kodex_12x: 'Kodex 12x',
+    prod_kodex_3x: 'Kodex 3x',
+    prod_pack_intimate: 'Intimate Pleasure Pack (Emotion Gel + Kodex 3x)',
+    prod_pack_feminine: 'Daily Feminine Care Pack (My Lady Pad + Pantyliner)',
+    prod_pack_extended: 'Extended Pleasure Pack (Delay Spray + Kodex 12x)'
   },
 
   ar: {
@@ -143,14 +157,18 @@ export const DICTIONARIES = {
     categoriesTitle: 'التصنيفات',
     categorySexualHealth: 'الصحة الجنسية',
     categoryWomensHealth: 'صحة المرأة',
-    categoryCompounded: 'الأدوية المركبة',
+    categoryCompounded: 'الباقات المركبة',
+    categoryAll: 'جميع المنتجات',
 
     // Catalog View
     back: 'رجوع',
     breadcrumbSexualHealth: 'الرئيسية / الصحة الجنسية',
     breadcrumbWomensHealth: 'الرئيسية / صحة المرأة',
-    breadcrumbCompounded: 'الرئيسية / الأدوية المركبة',
+    breadcrumbCompounded: 'الرئيسية / الباقات المركبة',
+    breadcrumbAll: 'الرئيسية / جميع المنتجات',
     pageIndicator: 'صفحة ١ من ٢',
+    pageOf: 'صفحة {page} من {total}',
+    outOfStock: 'غير متوفر',
     buy: 'شراء',
     currencyUnit: 'تومان',
 
@@ -170,14 +188,17 @@ export const DICTIONARIES = {
     takeProductInstruction: 'يرجى أخذ مشترياتكم من المقصورة السفلية',
     receiptPrinting: 'جاري طباعة الإيصال...',
 
-    // Products
-    prod_vitaminc: 'فيتامين سي فوار',
-    prod_multivitamin: 'ملتي فيتامين',
-    prod_omega3: 'كبسولات أوميغا ٣',
-    prod_kodex: 'واقي ذكري كودكس كلاسيك',
-    prod_lube: 'جل مزلق طبي',
-    prod_pregnancy_test: 'فحص حمل تلقائي',
-    prod_feminine_wash: 'غسول نسائي حميمي'
+    // Products (10 Kiosk Items)
+    prod_mylady_pad: 'فوط صحية ماي ليدي (My Lady)',
+    prod_pantyliner: 'فوط يومية (Pantyliner)',
+    prod_menstrual_cup: 'كأس الحيض (Menstrual Cup)',
+    prod_emotion_gel: 'جل إيموشن (Emotion Gel)',
+    prod_delay_spray: 'بخاخ مؤخر (Delay Spray)',
+    prod_kodex_12x: 'واقي ذكري كودكس ١٢ قطعة (Kodex 12x)',
+    prod_kodex_3x: 'واقي ذكري كودكس ٣ قطع (Kodex 3x)',
+    prod_pack_intimate: 'باقة المتعة الحميمة (Emotion Gel + Kodex 3x)',
+    prod_pack_feminine: 'باقة العناية اليومية (My Lady Pad + Pantyliner)',
+    prod_pack_extended: 'باقة الأداء المتكامل (Delay Spray + Kodex 12x)'
   }
 };
 
@@ -199,29 +220,42 @@ const rawState = {
   selectedCategory: 'sexual_health',
   selectedProduct: null,
   cart: [],
+  allProducts: [],
 
-  // Seeded Best Sellers for Home Screen
+  // Fallback Best Sellers (overwritten live from GET /api/products)
   bestSellers: [
     {
-      id: 'prod-vitaminc',
-      nameKey: 'prod_vitaminc',
-      price: 75000,
-      slotId: 'A1',
-      img: 'assets/products-webp/vitaminc.svg'
+      id: 1,
+      nameKey: 'prod_mylady_pad',
+      name_fa: 'نوار بهداشتی مای‌لیدی (My Lady)',
+      name_en: 'My Lady Pad',
+      name_ar: 'فوط صحية ماي ليدي (My Lady)',
+      price: 85000,
+      slotId: 1,
+      stock: 60,
+      img: 'assets/products-webp/my_lady_pad.webp'
     },
     {
-      id: 'prod-multivitamin',
-      nameKey: 'prod_multivitamin',
-      price: 140000,
-      slotId: 'A2',
-      img: 'assets/products-webp/multivitamin.svg'
+      id: 4,
+      nameKey: 'prod_emotion_gel',
+      name_fa: 'ژل احساس ایموشن (Emotion Gel)',
+      name_en: 'Emotion Gel',
+      name_ar: 'جل إيموشن (Emotion Gel)',
+      price: 115000,
+      slotId: 7,
+      stock: 40,
+      img: 'assets/products-webp/emotion_gel.webp'
     },
     {
-      id: 'prod-omega3',
-      nameKey: 'prod_omega3',
-      price: 195000,
-      slotId: 'A3',
-      img: 'assets/products-webp/omega3.svg'
+      id: 6,
+      nameKey: 'prod_kodex_12x',
+      name_fa: 'کاندوم کدکس ۱۲ عددی (Kodex 12x)',
+      name_en: 'Kodex 12x',
+      name_ar: 'واقي ذكري كودكس ١٢ قطعة (Kodex 12x)',
+      price: 145000,
+      slotId: 11,
+      stock: 60,
+      img: 'assets/products-webp/kodex_12x.webp'
     }
   ],
 
@@ -232,103 +266,130 @@ const rawState = {
     { id: 'compounded', nameKey: 'categoryCompounded' }
   ],
 
-  // Seeded Catalog Products for Categories (Mock Data)
+  // Fallback Catalog Products (overwritten live from GET /api/products)
   catalogProducts: {
-    sexual_health: [
-      {
-        id: 'prod-kodex',
-        nameKey: 'prod_kodex',
-        price: 95000,
-        slotId: 'B1',
-        img: 'assets/products-webp/kodex_classic.png'
-      },
-      {
-        id: 'prod-lube',
-        nameKey: 'prod_lube',
-        price: 85000,
-        slotId: 'B2',
-        img: 'assets/products-webp/durex_lube.png'
-      },
-      {
-        id: 'prod-pregnancy-test',
-        nameKey: 'prod_pregnancy_test',
-        price: 45000,
-        slotId: 'B3',
-        img: 'assets/products-webp/pregnancy_test.png'
-      },
-      {
-        id: 'prod-feminine-wash',
-        nameKey: 'prod_feminine_wash',
-        price: 135000,
-        slotId: 'B4',
-        img: 'assets/products-webp/feminine_wash.png'
-      }
-    ],
     womens_health: [
       {
-        id: 'prod-feminine-wash',
-        nameKey: 'prod_feminine_wash',
-        price: 135000,
-        slotId: 'B4',
-        img: 'assets/products-webp/feminine_wash.png'
+        id: 1,
+        nameKey: 'prod_mylady_pad',
+        name_fa: 'نوار بهداشتی مای‌لیدی (My Lady)',
+        name_en: 'My Lady Pad',
+        name_ar: 'فوط صحية ماي ليدي (My Lady)',
+        price: 85000,
+        slotId: 1,
+        stock: 60,
+        img: 'assets/products-webp/my_lady_pad.webp'
       },
       {
-        id: 'prod-pregnancy-test',
-        nameKey: 'prod_pregnancy_test',
-        price: 45000,
-        slotId: 'B3',
-        img: 'assets/products-webp/pregnancy_test.png'
+        id: 2,
+        nameKey: 'prod_pantyliner',
+        name_fa: 'پد روزانه پنتی‌لاینر (Pantyliner)',
+        name_en: 'Pantyliner',
+        name_ar: 'فوط يومية (Pantyliner)',
+        price: 65000,
+        slotId: 4,
+        stock: 40,
+        img: 'assets/products-webp/pantyliner.webp'
       },
       {
-        id: 'prod-multivitamin',
-        nameKey: 'prod_multivitamin',
-        price: 140000,
-        slotId: 'A2',
-        img: 'assets/products-webp/multivitamin.svg'
+        id: 3,
+        nameKey: 'prod_menstrual_cup',
+        name_fa: 'کاپ قاعدگی (Menstrual Cup)',
+        name_en: 'Menstrual Cup',
+        name_ar: 'كأس الحيض (Menstrual Cup)',
+        price: 290000,
+        slotId: 6,
+        stock: 30,
+        img: 'assets/products-webp/menstrual_cup.webp'
+      }
+    ],
+    sexual_health: [
+      {
+        id: 4,
+        nameKey: 'prod_emotion_gel',
+        name_fa: 'ژل احساس ایموشن (Emotion Gel)',
+        name_en: 'Emotion Gel',
+        name_ar: 'جل إيموشن (Emotion Gel)',
+        price: 115000,
+        slotId: 7,
+        stock: 40,
+        img: 'assets/products-webp/emotion_gel.webp'
       },
       {
-        id: 'prod-omega3',
-        nameKey: 'prod_omega3',
-        price: 195000,
-        slotId: 'A3',
-        img: 'assets/products-webp/omega3.svg'
+        id: 5,
+        nameKey: 'prod_delay_spray',
+        name_fa: 'اسپری تأخیری (Delay Spray)',
+        name_en: 'Delay Spray',
+        name_ar: 'بخاخ مؤخر (Delay Spray)',
+        price: 165000,
+        slotId: 9,
+        stock: 40,
+        img: 'assets/products-webp/delay_spray.webp'
+      },
+      {
+        id: 6,
+        nameKey: 'prod_kodex_12x',
+        name_fa: 'کاندوم کدکس ۱۲ عددی (Kodex 12x)',
+        name_en: 'Kodex 12x',
+        name_ar: 'واقي ذكري كودكس ١٢ قطعة (Kodex 12x)',
+        price: 145000,
+        slotId: 11,
+        stock: 60,
+        img: 'assets/products-webp/kodex_12x.webp'
+      },
+      {
+        id: 7,
+        nameKey: 'prod_kodex_3x',
+        name_fa: 'کاندوم کدکس ۳ عددی (Kodex 3x)',
+        name_en: 'Kodex 3x',
+        name_ar: 'واقي ذكري كودكس ٣ قطع (Kodex 3x)',
+        price: 55000,
+        slotId: 14,
+        stock: 40,
+        img: 'assets/products-webp/kodex_3x.webp'
       }
     ],
     compounded: [
       {
-        id: 'prod-vitaminc',
-        nameKey: 'prod_vitaminc',
-        price: 75000,
-        slotId: 'A1',
-        img: 'assets/products-webp/vitaminc.svg'
+        id: 8,
+        nameKey: 'prod_pack_intimate',
+        name_fa: 'پک صمیمی (Emotion Gel + Kodex 3x)',
+        name_en: 'Intimate Pleasure Pack (Emotion Gel + Kodex 3x)',
+        name_ar: 'باقة المتعة الحميمة (Emotion Gel + Kodex 3x)',
+        price: 155000,
+        slotId: 17,
+        stock: 10,
+        img: 'assets/products-webp/emotion_gel.webp',
+        img2: 'assets/products-webp/kodex_3x.webp'
       },
       {
-        id: 'prod-multivitamin',
-        nameKey: 'prod_multivitamin',
-        price: 140000,
-        slotId: 'A2',
-        img: 'assets/products-webp/multivitamin.svg'
+        id: 9,
+        nameKey: 'prod_pack_feminine',
+        name_fa: 'پک مراقبت بانوان (My Lady Pad + Pantyliner)',
+        name_en: 'Daily Feminine Care Pack (My Lady Pad + Pantyliner)',
+        name_ar: 'باقة العناية اليومية (My Lady Pad + Pantyliner)',
+        price: 135000,
+        slotId: 18,
+        stock: 10,
+        img: 'assets/products-webp/my_lady_pad.webp',
+        img2: 'assets/products-webp/pantyliner.webp'
       },
       {
-        id: 'prod-omega3',
-        nameKey: 'prod_omega3',
-        price: 195000,
-        slotId: 'A3',
-        img: 'assets/products-webp/omega3.svg'
-      },
-      {
-        id: 'prod-lube',
-        nameKey: 'prod_lube',
-        price: 85000,
-        slotId: 'B2',
-        img: 'assets/products-webp/durex_lube.png'
+        id: 10,
+        nameKey: 'prod_pack_extended',
+        name_fa: 'پک دوام رابطه (Delay Spray + Kodex 12x)',
+        name_en: 'Extended Pleasure Pack (Delay Spray + Kodex 12x)',
+        name_ar: 'باقة الأداء المتكامل (Delay Spray + Kodex 12x)',
+        price: 285000,
+        slotId: 19,
+        stock: 10,
+        img: 'assets/products-webp/delay_spray.webp',
+        img2: 'assets/products-webp/kodex_12x.webp'
       }
     ]
   },
 
   // UI Interactive States
-  langDropdownOpen: false,
-  infoModalOpen: false,
   videoOverlayOpen: false,
   paymentError: false,
 
@@ -464,6 +525,48 @@ export function setLanguage(lang) {
   }
 }
 
+export function syncProductsFromApi(apiProducts) {
+  if (!Array.isArray(apiProducts) || apiProducts.length === 0) return;
+
+  const normalized = apiProducts.map((p) => ({
+    id: p.id,
+    productId: p.id,
+    product_code: p.product_code,
+    name_fa: p.name_fa,
+    name_en: p.name_en,
+    name_ar: p.name_ar || p.name_en || p.name_fa,
+    nameKey: p.nameKey || null,
+    category: p.category || 'womens_health',
+    indication_fa: p.indication_fa || '',
+    price: Number(p.price) || 0,
+    stock: Number(p.stock ?? p.total_stock ?? 0),
+    slotId: p.slot_id || p.slotId || null,
+    slot_id: p.slot_id || p.slotId || null,
+    slot_code: p.slot_code || '',
+    is_bestseller: p.is_bestseller ? 1 : 0,
+    img: p.image_url || 'assets/products-webp/my_lady_pad.webp',
+    img2: p.image_url_2 || ''
+  }));
+
+  const grouped = {
+    womens_health: [],
+    sexual_health: [],
+    compounded: []
+  };
+
+  for (const item of normalized) {
+    if (!grouped[item.category]) {
+      grouped[item.category] = [];
+    }
+    grouped[item.category].push(item);
+  }
+
+  const best = normalized.filter(p => p.is_bestseller === 1).slice(0, 3);
+  store.allProducts = normalized;
+  store.catalogProducts = grouped;
+  store.bestSellers = best.length >= 3 ? best : normalized.slice(0, 3);
+}
+
 /**
  * Add product to cart & configure payment parameters for single-item checkout
  * @param {object} product
@@ -487,9 +590,11 @@ export function addToCart(product) {
     amount: product.price,
     items: [{
       id: product.id,
-      nameKey: product.nameKey,
+      productId: product.id,
+      nameKey: product.nameKey || null,
+      name_fa: product.name_fa || null,
       price: product.price,
-      slotId: product.slotId
+      slotId: product.slot_id || product.slotId
     }],
     countdown: 59,
     status: 'waiting_card',
