@@ -109,13 +109,27 @@ function initVideoBanner() {
 /**
  * Helper: Resolve localized product title from API fields or i18n key
  */
+/**
+ * Persian/Arabic UI shows the localized name only: drop a trailing Latin-only
+ * parenthetical such as "(My Lady)" or "(Kodex 12x)". Parentheses that contain
+ * Persian/Arabic text (e.g. "(۱۲ عددی)") are kept.
+ */
+function stripLatinParens(name) {
+  return String(name || '')
+    .replace(/\s*[(（][^()（）\u0600-\u06FF]*[A-Za-z][^()（）\u0600-\u06FF]*[)）]/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 function getProductDisplayName(item, lang = store.lang) {
   if (!item) return '';
-  if (lang === 'en' && item.name_en) return item.name_en;
-  if (lang === 'ar' && item.name_ar) return item.name_ar;
-  if (lang === 'fa' && item.name_fa) return item.name_fa;
-  if (item.nameKey) return t(item.nameKey, lang);
-  return item.name_fa || item.name_en || '';
+  let name;
+  if (lang === 'en' && item.name_en) name = item.name_en;
+  else if (lang === 'ar' && item.name_ar) name = item.name_ar;
+  else if (lang === 'fa' && item.name_fa) name = item.name_fa;
+  else if (item.nameKey) name = t(item.nameKey, lang);
+  else name = item.name_fa || item.name_en || '';
+  return (lang === 'fa' || lang === 'ar') ? stripLatinParens(name) : name;
 }
 
 function renderProductVisualHtml(item, imgClass, label) {
@@ -190,6 +204,7 @@ function initBestSellers() {
       const products = store.bestSellers || [];
       const product = products.find(p => String(p.id) === String(prodId));
       if (product) {
+        window.kioskAudio?.playBuy();
         store.addToCart(product);
         router.go('payment');
       }
@@ -328,6 +343,7 @@ function initCatalog() {
         const products = getCatalogItemsForCategory(currentCategory);
         const product = products.find(p => String(p.id) === String(prodId));
         if (product) {
+          window.kioskAudio?.playBuy();
           store.addToCart(product);
           router.go('payment');
         }
@@ -349,7 +365,7 @@ function initCatalog() {
 }
 
 /**
- * 5. Payment View Subsystem (Countdown, LED Strip, POS, Error & Recovery)
+ * 5. Payment View Subsystem (Order Summary, Countdown, POS, Error & Recovery)
  */
 function updateCountdownUI(seconds) {
   const numEl = document.getElementById('countdownSecondsNum');
@@ -376,14 +392,83 @@ function stopPaymentCountdown() {
   }
 }
 
+/** Keep a text node on ONE line by shrinking its font-size (down to minPx) until it fits. */
+function fitSingleLine(el, minPx = 22) {
+  if (!el) return;
+  el.style.fontSize = '';
+  let size = parseFloat(getComputedStyle(el).fontSize) || 36;
+  let guard = 40;
+  while (el.scrollWidth > el.clientWidth && size > minPx && guard-- > 0) {
+    size -= 1;
+    el.style.fontSize = size + 'px';
+  }
+}
+
+/**
+ * Fill the payment screen's order summary (product image, name, quantity, price)
+ * and all of its localized labels. Called when a payment session starts and on language change.
+ */
+function renderPaymentContent() {
+  const lang = store.lang;
+  const setText = (id, text) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  };
+
+  setText('lblOrderSummaryTitle', t('orderSummaryLabel'));
+  setText('lblAmountLabel', t('payTotalLabel'));
+  setText('lblPaymentAmountNumber', formatPrice(store.cartTotal, lang));
+  setText('lblPaymentCurrencyUnit', t('currencyUnit'));
+  setText('lblPayTimerTitle', t('payTimerTitle'));
+  setText('lblPayTimerHint', t('payTimerHint'));
+  setText('lblCancelBtn', t('cancelPayment'));
+  const cancelBtn = document.getElementById('btnCancelPayment');
+  if (cancelBtn) cancelBtn.setAttribute('aria-label', t('cancelPayment'));
+
+  const listEl = document.getElementById('paymentOrderList');
+  if (!listEl) return;
+  listEl.textContent = '';
+
+  const items = (store.payment && store.payment.items) ? store.payment.items : [];
+  items.forEach((it) => {
+    const pid = it.productId != null ? it.productId : it.id;
+    // payment.items only carries id/name/price; images come from the cart / catalog product
+    const full = (store.cart || []).find((c) => c.id === pid)
+      || (store.allProducts || []).find((c) => c.id === pid)
+      || it;
+    const name = getProductDisplayName(full, lang) || getProductDisplayName(it, lang);
+
+    const li = document.createElement('li');
+    li.className = 'payment-order-item';
+
+    const thumb = document.createElement('div');
+    thumb.className = 'payment-order-thumb' + (full.img2 ? ' is-pack' : '');
+    [full.img, full.img2].filter(Boolean).forEach((src) => {
+      const img = document.createElement('img');
+      img.src = src;
+      img.alt = name;
+      img.addEventListener('error', () => { img.style.display = 'none'; });
+      thumb.appendChild(img);
+    });
+
+    const info = document.createElement('div');
+    info.className = 'payment-order-info';
+    const nameEl = document.createElement('div');
+    nameEl.className = 'payment-order-name';
+    nameEl.textContent = name;
+    info.appendChild(nameEl);
+
+    li.append(thumb, info);
+    listEl.appendChild(li);
+    fitSingleLine(nameEl);
+  });
+}
+
 function startPaymentSession() {
   stopPaymentCountdown();
 
-  // 1. Amount display
-  const amountNumEl = document.getElementById('lblPaymentAmountNumber');
-  if (amountNumEl) {
-    amountNumEl.textContent = formatPrice(store.cartTotal, store.lang);
-  }
+  // 1. Order summary + amount + localized labels
+  renderPaymentContent();
 
   // 2. Reset H1 title & instruction block
   const h1El = document.getElementById('lblSwipeCardH1');
@@ -395,11 +480,6 @@ function startPaymentSession() {
     amountSub.style.opacity = '1';
   }
 
-  // 3. Activate LED Guide Strip on right edge
-  const ledStrip = document.getElementById('ledGuideStrip');
-  if (ledStrip) {
-    ledStrip.classList.add('is-active');
-  }
 
   // 4. Hide error overlay
   const errorOverlay = document.getElementById('paymentErrorOverlay');
@@ -431,10 +511,6 @@ function startPaymentSession() {
         amountSub.style.opacity = '0';
       }
 
-      // Turn off physical/faked LED strip
-      if (ledStrip) {
-        ledStrip.classList.remove('is-active');
-      }
 
       // Send PAY_CANCEL timeout
       socketClient.payCancel('timeout');
@@ -452,10 +528,6 @@ function startPaymentSession() {
 function endPaymentSession() {
   stopPaymentCountdown();
 
-  const ledStrip = document.getElementById('ledGuideStrip');
-  if (ledStrip) {
-    ledStrip.classList.remove('is-active');
-  }
 
   const amountSub = document.getElementById('lblPaymentAmountSub');
   if (amountSub) {
@@ -470,7 +542,6 @@ function endPaymentSession() {
 }
 
 function initPaymentView() {
-  const btnPaymentBack = document.getElementById('btnPaymentBack');
   const btnCancelPayment = document.getElementById('btnCancelPayment');
   const btnPaymentRetry = document.getElementById('btnPaymentRetry');
   const btnPaymentErrorCancel = document.getElementById('btnPaymentErrorCancel');
@@ -480,10 +551,6 @@ function initPaymentView() {
     socketClient.payCancel('user');
     endPaymentSession();
     router.back();
-  }
-
-  if (btnPaymentBack) {
-    btnPaymentBack.addEventListener('click', handleCancel);
   }
 
   if (btnCancelPayment) {
@@ -538,8 +605,6 @@ function initPaymentView() {
       return;
     } else {
       stopPaymentCountdown();
-      const ledStrip = document.getElementById('ledGuideStrip');
-      if (ledStrip) ledStrip.classList.remove('is-active');
       if (errorOverlay) {
         errorOverlay.classList.add('is-visible');
         errorOverlay.setAttribute('aria-hidden', 'false');
@@ -550,8 +615,6 @@ function initPaymentView() {
   socketClient.on(SOCKET_EVENTS.DROP_FAIL, () => {
     if (store.currentView !== 'payment') return;
     stopPaymentCountdown();
-    const ledStrip = document.getElementById('ledGuideStrip');
-    if (ledStrip) ledStrip.classList.remove('is-active');
     if (errorOverlay) {
       errorOverlay.classList.add('is-visible');
       errorOverlay.setAttribute('aria-hidden', 'false');
@@ -774,8 +837,7 @@ function bindI18nSubscriber() {
       }
     }
 
-    const amountLabel = document.getElementById('lblAmountLabel');
-    if (amountLabel) amountLabel.textContent = t('amountLabel');
+    renderPaymentContent();
 
     const currencyUnit = document.getElementById('lblPaymentCurrencyUnit');
     if (currencyUnit) currencyUnit.textContent = t('currencyUnit');
@@ -788,9 +850,6 @@ function bindI18nSubscriber() {
 
     const countdownNum = document.getElementById('countdownSecondsNum');
     if (countdownNum) countdownNum.textContent = formatNumber(Math.max(0, paymentSecondsRemaining), newLang);
-
-    const cancelBtn = document.getElementById('lblCancelBtn');
-    if (cancelBtn) cancelBtn.textContent = t('cancel');
 
     const errorMsg = document.getElementById('lblPaymentErrorMsg');
     if (errorMsg) errorMsg.textContent = t('paymentFailed');

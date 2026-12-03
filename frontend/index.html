@@ -90,6 +90,9 @@
               <h2 class="section-title" id="lblBestSellersTitle">پرفروش‌ترین محصولات</h2>
               <button type="button" class="btn-view-all" id="btnViewAllBestSellers">
                 <span id="lblViewAll">مشاهده همه</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <polyline points="15 18 9 12 15 6"></polyline>
+                </svg>
               </button>
             </div>
 
@@ -189,37 +192,30 @@
       <section class="view" data-view="payment" id="view-payment" aria-hidden="true">
         <div class="payment-viewport-content">
 
-          <!-- 1. Header Row (LTR: Back Arrow, Center "داروخانه", Right Signal Icon) -->
+          <!-- 1. Header: title only. The ONLY way out of this screen is the Cancel button at the bottom. -->
           <div class="payment-header-row">
-            <button type="button" class="btn-payment-back" id="btnPaymentBack" aria-label="انصراف و بازگشت">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
-                stroke-linecap="round" stroke-linejoin="round">
-                <line x1="19" y1="12" x2="5" y2="12"></line>
-                <polyline points="12 19 5 12 12 5"></polyline>
-              </svg>
-            </button>
             <span class="payment-header-title" id="lblPaymentHeaderTitle">داروخانه</span>
-            <div class="payment-header-signal" aria-hidden="true">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
-                <rect x="3" y="16" width="3" height="6" rx="1.5" />
-                <rect x="8" y="12" width="3" height="10" rx="1.5" />
-                <rect x="13" y="7" width="3" height="15" rx="1.5" />
-                <rect x="18" y="2" width="3" height="20" rx="1.5" />
-              </svg>
-            </div>
           </div>
 
-          <!-- 2. Instruction Block (Centered) -->
+          <!-- 2. Instruction -->
           <div class="payment-instruction-block">
             <h1 class="payment-instruction-h1" id="lblSwipeCardH1">لطفاً کارت را بکشید</h1>
-            <div class="payment-instruction-amount" id="lblPaymentAmountSub">
-              <span id="lblAmountLabel">مبلغ:</span>
-              <span id="lblPaymentAmountNumber">۱۲۵,۰۰۰</span>
-              <span id="lblPaymentCurrencyUnit">تومان</span>
+          </div>
+
+          <!-- 3. Order summary: what the customer is buying (filled by renderPaymentContent() in main.js) -->
+          <div class="payment-order-card" id="paymentOrderCard">
+            <div class="payment-order-title" id="lblOrderSummaryTitle">سفارش شما</div>
+            <ul class="payment-order-list" id="paymentOrderList"></ul>
+            <div class="payment-order-total" id="lblPaymentAmountSub">
+              <span class="payment-total-label" id="lblAmountLabel">مبلغ قابل پرداخت</span>
+              <span class="payment-total-value">
+                <span id="lblPaymentAmountNumber">۱۲۵,۰۰۰</span>
+                <span class="payment-total-unit" id="lblPaymentCurrencyUnit">تومان</span>
+              </span>
             </div>
           </div>
 
-          <!-- 3. POS Illustration (Centered, ~55% width) -->
+          <!-- 4. POS Illustration (Centered) -->
           <div class="pos-illustration-stage">
             <div class="pos-illustration-wrapper" id="posIllustrationWrap">
               <img class="pos-terminal-img" src="assets/img/pos-illustration.svg"
@@ -228,56 +224,27 @@
             </div>
           </div>
 
-          <!-- 4. Payment-Method Icons Row (Swipe, Tap, Chip) -->
-          <div class="payment-methods-icons-row" aria-label="روش‌های پرداخت">
-            <div class="pay-method-icon-item" title="کارتخوان مگنت">
-              <svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
-                stroke-linejoin="round">
-                <rect x="6" y="12" width="32" height="20" rx="4" />
-                <line x1="6" y1="18" x2="38" y2="18" />
-                <path d="M28 26l-6 0 M22 26l3 -3 M22 26l3 3" />
-              </svg>
-            </div>
-            <div class="pay-method-icon-item" title="پرداخت بدون تماس">
-              <svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
-                stroke-linejoin="round">
-                <path d="M22 24v-8a3 3 0 0 1 6 0v8" />
-                <path d="M16 26v-6a3 3 0 0 1 6 0v6" />
-                <path d="M28 24v-4a3 3 0 0 1 6 0v6" />
-                <path d="M16 26a6 6 0 0 0-6 6v3h24v-6" />
-                <path d="M30 10a12 12 0 0 0-16 0" />
-                <path d="M26 6a16 16 0 0 0-20 0" />
-              </svg>
-            </div>
-            <div class="pay-method-icon-item" title="ورود کارت چیپ‌دار">
-              <svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
-                stroke-linejoin="round">
-                <rect x="10" y="8" width="24" height="28" rx="4" />
-                <rect x="16" y="14" width="12" height="10" rx="2" fill="rgba(83, 43, 140, 0.2)" />
-                <line x1="22" y1="14" x2="22" y2="24" />
-                <line x1="16" y1="19" x2="28" y2="19" />
-                <line x1="6" y1="38" x2="38" y2="38" />
-              </svg>
-            </div>
-          </div>
-
-          <!-- 5 & 6. Bottom Controls: Countdown Ring (right) & Cancel Button (center) -->
+          <!-- 5. Bottom controls (all centered): countdown with explanation, then the single Cancel button -->
           <div class="payment-bottom-layout">
-            <!-- Countdown Ring -->
-            <div class="countdown-ring-container" id="countdownRingWrap">
-              <svg class="countdown-ring-svg" width="200" height="200" viewBox="0 0 200 200">
-                <circle cx="100" cy="100" r="85" class="countdown-ring-track" />
-                <circle cx="100" cy="100" r="85" class="countdown-ring-progress" id="countdownRingProgress" />
-              </svg>
-              <div class="countdown-ring-content">
-                <span class="countdown-number" id="countdownSecondsNum">۶۰</span>
-                <span class="countdown-label" id="lblCountdownUnit">ثانیه</span>
+            <div class="payment-timer-row" id="countdownRingWrap">
+              <div class="countdown-ring-container">
+                <svg class="countdown-ring-svg" width="200" height="200" viewBox="0 0 200 200" aria-hidden="true">
+                  <circle cx="100" cy="100" r="85" class="countdown-ring-track" />
+                  <circle cx="100" cy="100" r="85" class="countdown-ring-progress" id="countdownRingProgress" />
+                </svg>
+                <div class="countdown-ring-content">
+                  <span class="countdown-number" id="countdownSecondsNum">۶۰</span>
+                  <span class="countdown-label" id="lblCountdownUnit">ثانیه</span>
+                </div>
+              </div>
+              <div class="payment-timer-text">
+                <div class="payment-timer-title" id="lblPayTimerTitle">زمان باقی‌مانده برای پرداخت</div>
+                <div class="payment-timer-hint" id="lblPayTimerHint">با پایان زمان، پرداخت لغو می‌شود و به لیست محصولات برمی‌گردید.</div>
               </div>
             </div>
 
-            <!-- Cancel Button -->
             <button type="button" class="btn-cancel-pill" id="btnCancelPayment" aria-label="انصراف از پرداخت">
-              <span id="lblCancelBtn">انصراف</span>
+              <span id="lblCancelBtn">انصراف از پرداخت</span>
             </button>
           </div>
 
@@ -443,12 +410,11 @@
 
     </div>
 
-    <!-- LED Guide Strip on Right Edge of Screen (Architecture Specification) -->
-    <div class="led-guide-strip" id="ledGuideStrip" aria-hidden="true"></div>
-
   </main>
 
   <!-- ES6 Vanilla Entry Module -->
+  <!-- Audio feedback (defines window.kioskAudio) -->
+  <script src="js/audio.js"></script>
   <script type="module" src="js/main.js"></script>
 </body>
 

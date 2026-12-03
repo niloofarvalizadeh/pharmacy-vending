@@ -516,24 +516,44 @@ textarea {
 }
 
 .btn-view-all {
-  font-family: inherit;
-  font-size: 35px;
-  font-weight: 700;
-  color: var(--primary);
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  min-height: 48px;
+  height: 68px;
   min-width: var(--touch-min);
+  padding-inline: 32px 24px;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: #FFFFFF;
+  border: none;
+  font-family: inherit;
+  font-size: 30px;
+  font-weight: 800;
   display: inline-flex;
   align-items: center;
-  padding-inline: 12px;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(83, 43, 140, 0.25);
   transition: transform 0.1s ease, opacity 0.1s ease;
+  will-change: transform, opacity;
 }
 
 .btn-view-all:active {
-  transform: scale(0.96);
-  opacity: 0.85;
+  transform: scale(0.97);
+  opacity: 0.92;
+}
+
+.btn-view-all svg {
+  width: 30px;
+  height: 30px;
+  stroke: currentColor;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+/* Chevron points in the reading direction: left in RTL, right in LTR */
+[dir="ltr"] .btn-view-all svg {
+  transform: rotate(180deg);
 }
 
 .products-cards-row {
@@ -596,7 +616,7 @@ textarea {
   font-size: 24px;
   font-weight: 700;
   color: var(--ink);
-  text-align: start;
+  text-align: center;
   line-height: 1.3;
   min-height: 64px;
   display: flex;
@@ -608,7 +628,7 @@ textarea {
   font-weight: 800;
   color: var(--ink);
   margin-block: 8px 16px;
-  text-align: start;
+  text-align: center;
 }
 
 .btn-pill-buy {
@@ -727,55 +747,23 @@ textarea {
   box-sizing: border-box;
 }
 
-/* LTR-arranged Header Row */
+/* Header: title only (single exit = Cancel button at the bottom) */
 .payment-header-row {
   width: 100%;
   height: 72px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  direction: ltr;
-  /* Mockup has back on left, signal bars on right */
+  justify-content: center;
   flex-shrink: 0;
 }
 
-.btn-payment-back {
-  width: 56px;
-  height: 56px;
-  min-width: 56px;
-  min-height: 56px;
-  border-radius: 50%;
-  background: transparent;
-  border: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--ink);
-  cursor: pointer;
-  transition: transform 0.1s ease, opacity 0.1s ease;
-}
-
-.btn-payment-back:active {
-  transform: scale(0.92);
-  opacity: 0.8;
-}
-
 .payment-header-title {
-  font-size: 28px;
+  font-size: 32px;
   font-weight: 800;
   color: var(--ink);
 }
 
-.payment-header-signal {
-  color: #A396C6;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-}
-
-/* Centered Instruction Block */
+/* Centered Instruction */
 .payment-instruction-block {
   text-align: center;
   flex-shrink: 0;
@@ -787,39 +775,127 @@ textarea {
   font-weight: 900;
   color: var(--ink);
   letter-spacing: -0.5px;
-  margin-block-end: 18px;
   line-height: 1.25;
 }
 
-.payment-instruction-amount {
-  font-size: 34px;
+/* Order summary card: product(s), quantity, total */
+.payment-order-card {
+  width: 100%;
+  max-width: 900px;
+  background: var(--surface);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  padding: 28px 40px 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  flex-shrink: 0;
+  margin-block-start: 24px;
+}
+
+.payment-order-title {
+  font-size: 28px;
   font-weight: 700;
-  color: var(--muted);
+  color: var(--primary);
+}
+
+.payment-order-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.payment-order-item {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+
+.payment-order-thumb {
+  width: 132px;
+  height: 132px;
+  flex-shrink: 0;
+  border-radius: 22px;
+  background: #F6F3FE;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  direction: rtl;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.payment-order-thumb img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.payment-order-thumb.is-pack img {
+  max-width: 48%;
+}
+
+.payment-order-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.payment-order-name {
+  font-size: 36px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.payment-order-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding-block-start: 20px;
+  border-block-start: 2px dashed var(--border-subtle);
   transition: opacity 0.2s ease;
   will-change: opacity;
 }
 
-/* POS Terminal Illustration Stage (Centered, balanced height) */
+.payment-total-label {
+  font-size: 32px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.payment-total-value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 56px;
+  font-weight: 900;
+  color: var(--primary);
+}
+
+.payment-total-unit {
+  font-size: 30px;
+  font-weight: 700;
+}
+
+/* POS Terminal Illustration Stage (centered; sized to leave room for the summary) */
 .pos-illustration-stage {
   width: 100%;
   flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 540px;
-  max-height: 620px;
-  margin-block: 10px;
+  min-height: 300px;
+  max-height: 600px;
+  margin-block: 8px;
 }
 
 .pos-illustration-wrapper {
   position: relative;
-  width: 720px;
-  height: 580px;
+  width: 640px;
+  height: 500px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -850,60 +926,57 @@ textarea {
   display: none;
 }
 
-/* Payment Method Icons Row */
-.payment-methods-icons-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 56px;
-  margin-block: 8px 16px;
-  flex-shrink: 0;
-}
-
-.pay-method-icon-item {
-  width: 56px;
-  height: 56px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #5A5462;
-}
-
-.pay-method-icon-item svg {
-  width: 48px;
-  height: 48px;
-}
-
-/* Bottom Controls Section: Countdown Ring & Centered Cancel Button */
+/* Bottom controls: everything centered */
 .payment-bottom-layout {
   width: 100%;
-  height: 380px;
-  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-end;
+  gap: 28px;
   flex-shrink: 0;
-  padding-block-end: 20px;
   box-sizing: border-box;
 }
 
-/* Countdown Ring (Positioned in bottom-right area, matching design/theEnd.jpg) */
+.payment-timer-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  max-width: 968px;
+}
+
+.payment-timer-text {
+  white-space: nowrap;
+}
+
+.payment-timer-title {
+  font-size: 32px;
+  font-weight: 800;
+  color: var(--ink);
+  margin-block-end: 6px;
+}
+
+.payment-timer-hint {
+  font-size: 26px;
+  font-weight: 600;
+  color: #5A5462;
+  line-height: 1.5;
+}
+
+/* Countdown Ring */
 .countdown-ring-container {
-  position: absolute;
-  right: 24px;
-  left: auto;
-  top: 10px;
-  width: 220px;
-  height: 220px;
+  position: relative;
+  width: 168px;
+  height: 168px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .countdown-ring-svg {
-  width: 220px;
-  height: 220px;
+  width: 168px;
+  height: 168px;
   transform: rotate(-90deg);
 }
 
@@ -934,27 +1007,27 @@ textarea {
 }
 
 .countdown-number {
-  font-size: 64px;
+  font-size: 54px;
   font-weight: 800;
   color: var(--accent-pink);
   line-height: 1;
 }
 
 .countdown-label {
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 700;
   color: var(--accent-pink);
   margin-block-start: 4px;
 }
 
-/* Cancel Outlined Pill Button (~360x96px) */
+/* The one and only exit from the payment screen */
 .btn-cancel-pill {
-  width: 360px;
-  height: 96px;
+  width: 560px;
+  height: 100px;
   border-radius: var(--radius-pill);
   border: 2.5px solid var(--ink);
   color: var(--ink);
-  font-size: 32px;
+  font-size: 34px;
   font-weight: 700;
   background: transparent;
   display: flex;
@@ -963,46 +1036,11 @@ textarea {
   cursor: pointer;
   transition: transform 0.1s ease, opacity 0.1s ease;
   will-change: transform, opacity;
-  margin-block-end: 8px;
 }
 
 .btn-cancel-pill:active {
   transform: scale(0.97);
   opacity: 0.88;
-}
-
-/* LED Guide Strip (Fixed right edge, ~14px, centered at ~45% height) */
-.led-guide-strip {
-  position: fixed;
-  inset-inline-end: 0;
-  inset-block-start: 45%;
-  transform: translateY(-50%);
-  width: 14px;
-  height: 260px;
-  border-radius: 8px 0 0 8px;
-  background: linear-gradient(180deg, #7C4DBF 0%, #C43D80 50%, #532B8C 100%);
-  z-index: 50;
-  box-shadow: -4px 0 16px rgba(124, 77, 191, 0.45);
-  animation: ledStripPulse 1.2s infinite ease-in-out;
-  display: none;
-  pointer-events: none;
-  will-change: opacity;
-}
-
-.led-guide-strip.is-active {
-  display: block;
-}
-
-@keyframes ledStripPulse {
-
-  0%,
-  100% {
-    opacity: 0.3;
-  }
-
-  50% {
-    opacity: 1;
-  }
 }
 
 /* Inline Error Card Modal (Fake-Glass, Centered) */
