@@ -15,6 +15,10 @@ import { init as initProductSpin } from './productSpin.js';
 const IDLE_TIMEOUT_SECONDS = 60;
 let idleCountdown = IDLE_TIMEOUT_SECONDS;
 
+// FX: traveling-arrow click effect (13g.fr-style). Effect runs 0.8s;
+// navigation is delayed so the user sees the full animation before switching view.
+const FX_NAVIGATE_DELAY_MS = 1000;
+
 // Payment View State & Constants
 const COUNTDOWN_TOTAL_SECONDS = 60;
 const RING_CIRCUMFERENCE = 534.07; // 2 * Math.PI * 85
@@ -165,11 +169,14 @@ function renderBestSellers() {
         <button type="button" class="btn-pill-buy" data-action="buy" data-product-id="${item.id}"
           ${outOfStock ? 'disabled aria-disabled="true"' : ''}
           aria-label="${outOfStock ? t('outOfStock') : t('buy')} ${label}">
-          <svg viewBox="0 0 24 24">
-            <circle cx="9" cy="21" r="1"></circle>
-            <circle cx="20" cy="21" r="1"></circle>
-            <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
-          </svg>
+          <span class="buy-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="9" cy="21" r="1"></circle>
+              <circle cx="20" cy="21" r="1"></circle>
+              <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+            </svg>
+          </span>
           <span class="buy-label-text" data-out-of-stock="${outOfStock ? '1' : '0'}">${outOfStock ? t('outOfStock') : t('buy')}</span>
         </button>
       </div>
@@ -186,8 +193,15 @@ function initBestSellers() {
 
   if (btnViewAll) {
     btnViewAll.addEventListener('click', () => {
-      store.selectedCategory = 'all';
-      router.go('catalog', { categoryId: 'all' });
+      // FX: play the traveling-arrow click effect, then navigate to the catalog
+      // (guarded so extra taps during the animation cannot re-trigger it)
+      if (btnViewAll.classList.contains('is-fx-active')) return;
+      btnViewAll.classList.add('is-fx-active');
+      window.setTimeout(() => {
+        btnViewAll.classList.remove('is-fx-active');
+        store.selectedCategory = 'all';
+        router.go('catalog', { categoryId: 'all' });
+      }, FX_NAVIGATE_DELAY_MS);
     });
   }
 
@@ -199,14 +213,19 @@ function initBestSellers() {
   // Delegated Buy Tap Event
   container.addEventListener('click', (e) => {
     const buyBtn = e.target.closest('[data-action="buy"]');
-    if (buyBtn && !buyBtn.disabled) {
+    if (buyBtn && !buyBtn.disabled && !buyBtn.classList.contains('is-press-active')) {
       const prodId = buyBtn.dataset.productId;
       const products = store.bestSellers || [];
       const product = products.find(p => String(p.id) === String(prodId));
       if (product) {
+        // Brief press feedback, then continue to payment
+        buyBtn.classList.add('is-press-active');
         window.kioskAudio?.playBuy();
         store.addToCart(product);
-        router.go('payment');
+        window.setTimeout(() => {
+          buyBtn.classList.remove('is-press-active');
+          router.go('payment');
+        }, 140);
       }
     }
   });
@@ -317,6 +336,14 @@ function renderCatalogProducts(categoryId) {
         <button type="button" class="btn-catalog-buy" data-action="buy" data-product-id="${item.id}"
           ${outOfStock ? 'disabled aria-disabled="true"' : ''}
           aria-label="${outOfStock ? t('outOfStock') : t('buy')} ${label}">
+          <span class="buy-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="9" cy="21" r="1"></circle>
+              <circle cx="20" cy="21" r="1"></circle>
+              <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+            </svg>
+          </span>
           <span class="buy-label-text" data-out-of-stock="${outOfStock ? '1' : '0'}">${outOfStock ? t('outOfStock') : t('buy')}</span>
         </button>
       </div>
@@ -337,15 +364,20 @@ function initCatalog() {
   if (catalogGrid) {
     catalogGrid.addEventListener('click', (e) => {
       const buyBtn = e.target.closest('[data-action="buy"]');
-      if (buyBtn && !buyBtn.disabled) {
+      if (buyBtn && !buyBtn.disabled && !buyBtn.classList.contains('is-press-active')) {
         const prodId = buyBtn.dataset.productId;
         const currentCategory = store.selectedCategory || 'sexual_health';
         const products = getCatalogItemsForCategory(currentCategory);
         const product = products.find(p => String(p.id) === String(prodId));
         if (product) {
+          // Brief press feedback, then continue to payment
+          buyBtn.classList.add('is-press-active');
           window.kioskAudio?.playBuy();
           store.addToCart(product);
-          router.go('payment');
+          window.setTimeout(() => {
+            buyBtn.classList.remove('is-press-active');
+            router.go('payment');
+          }, 140);
         }
       }
     });
